@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -51,6 +52,67 @@ MessageListener = Callable[[Any], None]
 def is_serial(connection: str) -> bool:
     c = connection.lower()
     return c.startswith("/dev/") or c.startswith("com") or c.startswith("\\\\.\\")
+
+
+class PortBusy(OSError):
+    """Another program already has the serial port."""
+
+
+def port_users(device: str, exclude_pid: int | None = None) -> list[str]:
+    """Other processes that have ``device`` open, as "pid name" (Linux, same user or root)."""
+    try:
+        target = os.path.realpath(device)
+        pids = [p for p in os.listdir("/proc") if p.isdigit()]
+    except OSError:
+        return []
+    users = []
+    for pid in pids:
+        if exclude_pid is not None and int(pid) == exclude_pid:
+            continue
+        try:
+            fds = os.listdir(f"/proc/{pid}/fd")
+            if any(os.path.realpath(f"/proc/{pid}/fd/{fd}") == target for fd in fds):
+                with open(f"/proc/{pid}/cmdline", "rb") as f:
+                    cmd = f.read().replace(b"\0", b" ").decode(errors="replace").strip()
+                users.append(f"{pid} {cmd[:80]}")
+        except OSError:
+            continue
+    return users
+
+
+def claim_serial(conn, device: str) -> None:
+    """Make sure we are the only reader of a serial port.
+
+    Two programs reading one port each steal bytes the other needs, which shows
+    up as a flapping link and "device reports readiness to read but returned no
+    data". We take an exclusive lock (other quadctl commands then fail with a
+    clear message) and set TIOCEXCL so other programs cannot open it at all.
+    """
+    try:
+        import fcntl
+        import termios
+    except ImportError:  # Windows: COM ports are exclusive already
+        return
+    fd = conn.port.fileno()
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        others = port_users(device, exclude_pid=os.getpid())
+        ml.close_quietly(conn)
+        hint = f": {'; '.join(others)}" if others else ""
+        raise PortBusy(f"{device} is in use by another program{hint}") from None
+    others = port_users(device, exclude_pid=os.getpid())
+    if others:
+        log_event(
+            log,
+            logging.WARNING,
+            "port_shared",
+            device=device,
+            others=others,
+            hint="another program is reading the Pixhawk port; stop it or the link will flap",
+        )
+    with contextlib.suppress(OSError, AttributeError):
+        fcntl.ioctl(fd, termios.TIOCEXCL)
 
 
 class MavLink:
@@ -199,13 +261,19 @@ class MavLink:
     # ----- internals -------------------------------------------------------
 
     def _default_connect(self):
-        return ml.mavutil.mavlink_connection(
+        serial = is_serial(self.connection)
+        conn = ml.mavutil.mavlink_connection(
             self.connection,
             baud=self.baud,
             source_system=self.source_system,
             source_component=self.source_component,
-            autoreconnect=True,
+            # For serial ports our read loop reopens the port itself, so the lock
+            # below is taken again; pymavlink's own reopen would skip it.
+            autoreconnect=not serial,
         )
+        if serial:
+            claim_serial(conn, self.connection)
+        return conn
 
     def _open(self) -> bool:
         try:

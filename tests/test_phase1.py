@@ -6,6 +6,7 @@ import asyncio
 import io
 import json
 import math
+import os
 import time
 
 import pytest
@@ -482,3 +483,24 @@ def test_frames_are_small_enough_for_browser_ssh():
         render(s, LinkInfo(status="up"), now=1.1)
     )
     assert len(buf.getvalue().encode()) < 8000
+
+
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="needs a pseudo-terminal")
+def test_serial_port_has_one_reader():
+    """A second reader on the Pixhawk port makes the link flap, so it must be refused."""
+    from quad_controller.link import claim_serial, port_users
+
+    controller, device_fd = os.openpty()
+    device = os.ttyname(device_fd)
+    first = MavLink(device)._default_connect()
+    try:
+        # Linux refuses the second open outright (TIOCEXCL) for normal users; for
+        # root, the lock refuses it. Either way it is an OSError, never shared.
+        with pytest.raises(OSError):
+            MavLink(device)._default_connect()
+    finally:
+        first.close()
+        os.close(device_fd)
+        os.close(controller)
+    assert callable(claim_serial)
+    assert port_users("/dev/does-not-exist") == []
