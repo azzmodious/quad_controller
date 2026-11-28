@@ -7,8 +7,8 @@ ingress:
   # SSH into the Pi (browser SSH, or `cloudflared access ssh` from the laptop).
   - hostname: @SSH_HOST@
     service: ssh://localhost:22
-  # The dashboard from Phase 2. Nothing listens on 8000 yet, so this returns
-  # a 502 behind the Access login until then. That is expected.
+  # The Phase 2 dashboard, served by the quad-controller service. It proxies
+  # /camera/ to the quad-camera service on 8001, so one hostname covers both.
   - hostname: @DASH_HOST@
     service: http://localhost:8000
   # Anything else gets a 404.

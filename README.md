@@ -2,7 +2,7 @@
 
 Raspberry Pi 5 companion-computer software for an ArduPilot Pixhawk 2.4.8 quadcopter. The Pixhawk flies the aircraft; the Pi handles telemetry, the dashboard, video, calibration, peripherals and missions. See [docs/PLAN.md](docs/PLAN.md) for the phased plan.
 
-**Status: Phase 1 (link and telemetry).** `quadctl` keeps a MAVLink link to the Pixhawk or SITL alive (our heartbeat, stream requests, reconnects, a watchdog), keeps a typed vehicle state, and shows it live in the terminal. Against real hardware it never arms or changes modes; flight commands are only allowed against SITL.
+**Status: Phase 2 started: a read-only web dashboard with the live camera** ([docs/setup/dashboard.md](docs/setup/dashboard.md)). Phase 1 (link and telemetry): `quadctl` keeps a MAVLink link to the Pixhawk or SITL alive (our heartbeat, stream requests, reconnects, a watchdog), keeps a typed vehicle state, and shows it live in the terminal. Against real hardware it never arms or changes modes; flight commands are only allowed against SITL.
 
 ## Quick start (SITL, Linux or WSL2)
 
@@ -17,7 +17,7 @@ quadctl telemetry --target sitl     # live view; Ctrl+C to quit
 
 | Command | What it does |
 | --- | --- |
-| `quadctl run [--record]` | Keep the link up and log status (the systemd service runs this) |
+| `quadctl run [--record] [--no-web]` | Keep the link up, log status and serve the web dashboard on :8000 (the systemd service runs this) |
 | `quadctl telemetry [--record]` | Live terminal view: horizon, heading, GPS, battery, EKF, RC, messages |
 | `quadctl record [--out f] [--duration s]` | Save telemetry at 10 Hz (`.jsonl` or `.jsonl.gz`) |
 | `quadctl replay <file> [--speed 2]` | Play a recording back in the terminal view |
@@ -38,6 +38,8 @@ src/quad_controller/   Python package
   commands.py          COMMAND_LONG with retries and ACKs, flight-command guard
   recorder.py          10 Hz telemetry recorder and replay
   tui.py               terminal telemetry view
+  web.py, static/      web dashboard (read-only) and camera proxy
+  camera.py            Pi Camera MJPEG service on :8001
   cli.py, config.py, logging_setup.py, mavlink.py
 config/                default.yaml
 scripts/               sitl.sh, install_service.sh, deploy.sh, cloudflare_tunnel.sh
@@ -54,6 +56,7 @@ tests/                 unit tests (fake autopilot) and SITL tests
 3. [Set up the Pi](docs/setup/pi-setup.md) and [record the firmware](docs/hardware/firmware.md)
 4. [Cloudflare Tunnel and Access](docs/setup/remote-access.md)
 5. [Bench telemetry check](docs/setup/bench-telemetry.md) (Phase 1)
+6. [Web dashboard and camera](docs/setup/dashboard.md) (Phase 2)
 
 Props stay off. Nothing in Phase 0 or Phase 1 arms the real aircraft.
 

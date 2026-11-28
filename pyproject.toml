@@ -13,6 +13,12 @@ dependencies = [
     "pyserial>=3.5",  # pymavlink needs it for serial links (the Pixhawk UART) but does not require it
     "PyYAML>=6.0",
     "rich>=13.7",
+    # Phase 2 web dashboard. Starlette is what FastAPI is built on; it is enough
+    # for a read-only page and a WebSocket, and avoids pydantic on the Pi.
+    "starlette>=0.37",
+    "uvicorn>=0.30",
+    "websockets>=12.0",  # WebSocket support for uvicorn
+    "httpx>=0.27",  # proxies /camera/ to the camera service
 ]
 
 [project.optional-dependencies]

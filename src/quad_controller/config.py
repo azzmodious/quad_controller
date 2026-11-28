@@ -87,6 +87,17 @@ class SafetyConfig:
 
 
 @dataclass(frozen=True)
+class WebConfig:
+    """Phase 2 dashboard, served by `quadctl run` (the systemd service)."""
+
+    enabled: bool = True
+    host: str = "127.0.0.1"  # local only; the Cloudflare tunnel publishes it
+    port: int = 8000
+    rate_hz: float = 10.0  # telemetry pushes per second to each browser
+    camera_url: str = "http://127.0.0.1:8001"  # the camera service; "" turns the panel off
+
+
+@dataclass(frozen=True)
 class Config:
     target: TargetConfig
     mavlink: MavlinkConfig = field(default_factory=MavlinkConfig)
@@ -94,6 +105,7 @@ class Config:
     link: LinkConfig = field(default_factory=LinkConfig)
     recorder: RecorderConfig = field(default_factory=RecorderConfig)
     safety: SafetyConfig = field(default_factory=SafetyConfig)
+    web: WebConfig = field(default_factory=WebConfig)
     sources: tuple[str, ...] = ()
 
 
@@ -189,5 +201,6 @@ def load_config(
         link=_link_section(raw),
         recorder=_section(raw, "recorder", RecorderConfig),
         safety=_section(raw, "safety", SafetyConfig),
+        web=_section(raw, "web", WebConfig),
         sources=tuple(sources),
     )

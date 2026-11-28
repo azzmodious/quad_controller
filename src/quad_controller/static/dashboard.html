@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drone01 dashboard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root {
+  --bg: #0b0f14; --panel: #131a22; --panel2: #18212b; --line: #243140;
+  --text: #e6edf3; --muted: #8b9bab; --dim: #5b6b7b;
+  --ok: #2ecc71; --warn: #f1c40f; --bad: #e74c3c; --info: #3fa7ff;
+  --sky: #2a6fb5; --sky2: #123a66; --ground: #7a5232; --ground2: #4a2f1b;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+header { position: sticky; top: 0; z-index: 1000; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px 12px; padding: 10px 16px; background: rgba(11,15,20,.92); backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; letter-spacing: .04em; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  font-weight: 600; font-size: 12px; letter-spacing: .04em; background: var(--panel2); border: 1px solid var(--line); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.pill.up { border-color: var(--ok); } .pill.up .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.pill.degraded { border-color: var(--warn); } .pill.degraded .dot { background: var(--warn); }
+.pill.lost { border-color: var(--bad); background: #3a1515; } .pill.lost .dot { background: var(--bad); }
+.pill.armed { background: var(--bad); border-color: var(--bad); color: #fff; }
+.pill.ro { color: var(--muted); }
+header .spacer { flex: 1; }
+header .meta { color: var(--muted); font-size: 12px; }
+#banner { display: none; padding: 8px 16px; background: #3a2a05; color: #ffd866; border-bottom: 1px solid #6b4f0a; }
+#banner.show { display: block; }
+#banner.bad { background: #3a1515; color: #ffb3ab; border-color: #6b1f1f; }
+main { display: grid; gap: 12px; padding: 12px 16px 24px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); max-width: 1500px; margin: 0 auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-width: 0; }
+.card h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .08em; display: flex; justify-content: space-between; gap: 8px; }
+.card h2 .age { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.stale { opacity: .45; }
+.col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.row2 { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; text-align: right; }
+.big { font-size: 28px; font-weight: 600; line-height: 1.1; }
+.unit { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+.sub { color: var(--muted); font-size: 12px; }
+/* Camera */
+.cam { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; }
+.cam img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cam .off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 6px; color: var(--muted); text-align: center; padding: 16px; }
+.cam .off code { background: #1d2731; padding: 2px 6px; border-radius: 4px; color: var(--text); }
+.hud { position: absolute; inset: 0; pointer-events: none; font-weight: 600; color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.8); }
+.hud .tl, .hud .tr, .hud .bl, .hud .br { position: absolute; padding: 10px 12px; display: grid; gap: 2px; }
+.hud .tl { top: 0; left: 0; } .hud .tr { top: 0; right: 0; text-align: right; }
+.hud .bl { bottom: 0; left: 0; } .hud .br { bottom: 0; right: 0; text-align: right; }
+.hud .lbl { font-size: 10px; opacity: .75; letter-spacing: .08em; }
+.hud .val { font-size: 20px; }
+.hud .hdg { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); font-size: 18px;
+  background: rgba(0,0,0,.35); padding: 2px 10px; border-radius: 6px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.btn { appearance: none; border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+  padding: 6px 12px; border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--info); }
+.btn[aria-pressed="true"] { background: #14324f; border-color: var(--info); }
+/* Instruments */
+canvas { display: block; width: 100%; }
+#horizon { aspect-ratio: 1 / 1; border-radius: 50%; max-width: 320px; margin: 0 auto; }
+#compass { aspect-ratio: 5 / 1; }
+.readouts { display: flex; justify-content: space-around; margin-top: 8px; text-align: center; }
+.readouts .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.readouts .v { font-size: 18px; font-weight: 600; }
+/* Battery */
+.gauge { height: 14px; border-radius: 7px; background: var(--panel2); border: 1px solid var(--line); overflow: hidden; margin: 8px 0; }
+.gauge > div { height: 100%; width: 0; background: var(--ok); transition: width .4s, background .4s; }
+/* RC */
+.rc { display: grid; gap: 4px; }
+.rc .ch { display: grid; grid-template-columns: 28px 1fr 46px; gap: 8px; align-items: center; font-size: 12px; }
+.rc .bar { height: 8px; background: var(--panel2); border-radius: 4px; position: relative; overflow: hidden; }
+.rc .bar > div { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: var(--info); border-radius: 4px; transition: width .15s; }
+/* Map */
+#map { height: 220px; border-radius: 8px; background: var(--panel2); position: relative; z-index: 0; }
+#mapnote { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); z-index: 500; pointer-events: none; text-align: center; padding: 12px; }
+/* Messages */
+#msgs { max-height: 220px; overflow-y: auto; display: grid; gap: 2px; font-size: 12px; }
+#msgs .m { display: grid; grid-template-columns: 56px 64px 1fr; gap: 8px; padding: 2px 0; border-bottom: 1px solid #1a232d; }
+#msgs .sev-0, #msgs .sev-1, #msgs .sev-2, #msgs .sev-3 { color: #ff8a80; }
+#msgs .sev-4 { color: var(--warn); }
+#msgs .empty { color: var(--dim); }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+footer { color: var(--dim); font-size: 12px; text-align: center; padding: 0 16px 20px; }
+@media (max-width: 980px) {
+  /* One column: camera, then the instruments, then the rest. */
+  main { grid-template-columns: minmax(0, 1fr); }
+  .col { display: contents; }
+  .o1 { order: 1; } .o2 { order: 2; } .o3 { order: 3; } .o4 { order: 4; }
+  .o5 { order: 5; } .o6 { order: 6; } .o7 { order: 7; } .o8 { order: 8; }
+}
+@media (max-width: 520px) {
+  main { padding: 10px 10px 20px; gap: 10px; }
+  .row2 { grid-template-columns: 1fr; }
+  .hud .val { font-size: 16px; }
+  header { padding: 8px 10px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>drone01</h1>
+  <span class="pill" id="linkpill"><span class="dot"></span><span id="linktxt">CONNECTING</span></span>
+  <span class="pill" id="modepill">MODE —</span>
+  <span class="pill" id="armpill">DISARMED</span>
+  <span class="pill ro" title="This dashboard never sends commands to the aircraft">READ-ONLY</span>
+  <span class="spacer"></span>
+  <span class="meta num" id="rtt" title="Round trip from this browser to the Pi">RTT —</span>
+  <span class="meta num" id="clock">—</span>
+</header>
+<div id="banner"></div>
+
+<main>
+  <div class="col">
+    <section class="card o1">
+      <h2>Camera <span class="age" id="camstate">—</span></h2>
+      <div class="cam">
+        <img id="camimg" alt="Live camera">
+        <div class="off" id="camoff">
+          <div>Camera offline</div>
+          <div class="sub">Start it on the Pi: <code>sudo systemctl start quad-camera</code></div>
+        </div>
+        <div class="hud">
+          <div class="hdg num" id="h_hdg">—°</div>
+          <div class="tl"><span class="lbl">ALT</span><span class="val num" id="h_alt">—</span></div>
+          <div class="tr"><span class="lbl">SPEED</span><span class="val num" id="h_spd">—</span></div>
+          <div class="bl"><span class="lbl">MODE</span><span class="val" id="h_mode">—</span></div>
+          <div class="br"><span class="lbl">BATTERY</span><span class="val num" id="h_bat">—</span></div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="btn" id="campause" aria-pressed="false">Pause video</button>
+        <button class="btn" id="hudtoggle" aria-pressed="true">Overlay</button>
+        <a class="btn" href="camera/snapshot.jpg" download="drone01.jpg">Snapshot</a>
+        <a class="btn" href="camera/" target="_blank" rel="noopener">Colour settings</a>
+      </div>
+    </section>
+
+    <div class="row2 o4">
+      <section class="card" id="c_alt">
+        <h2>Altitude &amp; speed <span class="age" id="a_alt"></span></h2>
+        <div class="big num"><span id="alt_rel">—</span><span class="unit">m</span></div>
+        <div class="sub">above home</div>
+        <dl class="kv num" style="margin-top:8px">
+          <dt>MSL</dt><dd id="alt_msl">—</dd>
+          <dt>Climb</dt><dd id="climb">—</dd>
+          <dt>Ground speed</dt><dd id="gs">—</dd>
+          <dt>Throttle</dt><dd id="thr">—</dd>
+        </dl>
+      </section>
+      <section class="card" id="c_bat">
+        <h2>Battery <span class="age" id="a_bat"></span></h2>
+        <div class="big num"><span id="volt">—</span><span class="unit">V</span></div>
+        <div class="gauge"><div id="batbar"></div></div>
+        <dl class="kv num">
+          <dt>Remaining</dt><dd id="pct">—</dd>
+          <dt>Current</dt><dd id="amps">—</dd>
+        </dl>
+      </section>
+    </div>
+
+    <section class="card o6" id="c_gps">
+      <h2>GPS &amp; map <span class="age" id="a_gps"></span></h2>
+      <div style="position:relative"><div id="map"></div><div id="mapnote">Waiting for a GPS fix</div></div>
+      <dl class="kv num" style="margin-top:8px">
+        <dt>Fix</dt><dd id="fix">—</dd>
+        <dt>Satellites</dt><dd id="sats">—</dd>
+        <dt>HDOP</dt><dd id="hdop">—</dd>
+        <dt>Position</dt><dd id="latlon">—</dd>
+      </dl>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card o2" id="c_att">
+      <h2>Attitude <span class="age" id="a_att"></span></h2>
+      <canvas id="horizon"></canvas>
+      <div class="readouts num">
+        <div><div class="lbl">Roll</div><div class="v" id="roll">—</div></div>
+        <div><div class="lbl">Pitch</div><div class="v" id="pitch">—</div></div>
+      </div>
+    </section>
+    <section class="card o3">
+      <h2>Heading</h2>
+      <canvas id="compass"></canvas>
+      <div class="readouts num"><div><div class="v" id="hdg">—</div></div></div>
+    </section>
+    <section class="card o5">
+      <h2>Link</h2>
+      <dl class="kv num">
+        <dt>Status</dt><dd id="lstatus">—</dd>
+        <dt>Heartbeat age</dt><dd id="hbage">—</dd>
+        <dt>Last message</dt><dd id="rxage">—</dd>
+        <dt>Our heartbeat sent</dt><dd id="txage">—</dd>
+        <dt>Messages</dt><dd id="nmsg">—</dd>
+        <dt>Reconnects</dt><dd id="nrec">—</dd>
+        <dt>Vehicle state</dt><dd id="sysstat">—</dd>
+        <dt>EKF</dt><dd id="ekf">—</dd>
+        <dt>Target</dt><dd id="target">—</dd>
+      </dl>
+    </section>
+    <section class="card o7" id="c_rc">
+      <h2>RC input <span class="age" id="a_rc"></span></h2>
+      <div class="rc" id="rc"></div>
+    </section>
+    <section class="card o8">
+      <h2>Messages</h2>
+      <div id="msgs"><div class="empty">No messages yet</div></div>
+    </section>
+  </div>
+</main>
+<footer id="foot">quad_controller</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const SEV = ['EMERG', 'ALERT', 'CRIT', 'ERROR', 'WARN', 'NOTICE', 'INFO', 'DEBUG'];
+const fmt = (v, d = 1, u = '') => (v === null || v === undefined || Number.isNaN(v)) ? '—' : (+v).toFixed(d) + u;
+const lerp = (a, b, k) => a + (b - a) * k;
+const lerpAngle = (a, b, k) => a + ((((b - a) % 360) + 540) % 360 - 180) * k;
+
+let last = null, lastAt = 0, ws = null, wsOpen = false, retry = 500;
+// Smoothed instrument values (drawn at screen rate, updated at 10 Hz).
+const target = { roll: 0, pitch: 0, hdg: 0, have: false };
+const shown = { roll: 0, pitch: 0, hdg: 0 };
+
+// ---------- WebSocket ----------
+function connect() {
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws';
+  ws = new WebSocket(url);
+  ws.onopen = () => { wsOpen = true; retry = 500; ping(); };
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if ('pong' in msg) { $('rtt').textContent = 'RTT ' + Math.round(performance.now() - msg.pong) + ' ms'; return; }
+    last = msg; lastAt = performance.now(); update(msg);
+  };
+  ws.onclose = () => { wsOpen = false; setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); };
+  ws.onerror = () => ws.close();
+}
+function ping() { if (wsOpen) ws.send(JSON.stringify({ ping: performance.now() })); }
+setInterval(ping, 2000);
+
+// ---------- Banner and clock ----------
+setInterval(() => {
+  $('clock').textContent = new Date().toLocaleTimeString();
+  const b = $('banner');
+  const gap = (performance.now() - lastAt) / 1000;
+  if (!wsOpen) { show(b, 'Reconnecting to the Pi… the values below are frozen.', true); }
+  else if (last && gap > 2) { show(b, `No update from the Pi for ${gap.toFixed(0)} s.`, true); }
+  else if (last && last.link.status === 'lost') { show(b, 'Pixhawk link lost. The Pi is trying to reconnect by itself. Check the cable and Pixhawk power.', true); }
+  else if (last && last.link.status === 'waiting') { show(b, 'Waiting for the Pixhawk heartbeat… If this lasts, check the USB/TELEM2 cable.', false); }
+  else if (last && last.link.status === 'degraded') { show(b, 'Pixhawk link degraded: messages are arriving late.', false); }
+  else b.className = '';
+}, 500);
+function show(el, text, bad) { el.textContent = text; el.className = 'show' + (bad ? ' bad' : ''); }
+
+// ---------- Applying a snapshot ----------
+function age(id, g, stale) {
+  const el = $(id); if (!el) return;
+  el.textContent = g.age_s === null ? 'no data' : (stale ? `stale ${g.age_s.toFixed(1)} s` : '');
+  el.className = 'age ' + (g.age_s === null || stale ? 'warn' : '');
+}
+function update(m) {
+  const s = m.state, d = m.derived, lk = m.link, st = d.stale;
+  // Header
+  const pill = $('linkpill'); pill.className = 'pill ' + lk.status; $('linktxt').textContent = 'LINK ' + lk.status.toUpperCase();
+  $('modepill').textContent = s.heartbeat.mode;
+  const arm = $('armpill'); arm.textContent = s.heartbeat.armed ? 'ARMED' : 'DISARMED'; arm.className = 'pill' + (s.heartbeat.armed ? ' armed' : '');
+  // Attitude
+  const a = s.attitude;
+  $('c_att').classList.toggle('stale', st.attitude); age('a_att', a, st.attitude);
+  $('roll').textContent = fmt(a.roll_deg, 1, '°'); $('pitch').textContent = fmt(a.pitch_deg, 1, '°');
+  if (a.roll_deg !== null) { target.roll = a.roll_deg; target.pitch = a.pitch_deg; }
+  if (d.heading_deg !== null) { target.hdg = d.heading_deg; if (!target.have) { Object.assign(shown, target); target.have = true; } }
+  $('hdg').textContent = d.heading_deg === null ? '—' : String(Math.round(d.heading_deg) % 360).padStart(3, '0') + '° ' + cardinal(d.heading_deg);
+  // Altitude
+  const p = s.position, h = s.hud;
+  $('c_alt').classList.toggle('stale', st.position && st.hud); age('a_alt', p, st.position);
+  $('alt_rel').textContent = fmt(p.alt_rel_m, 1); $('alt_msl').textContent = fmt(p.alt_msl_m, 1, ' m');
+  $('climb').textContent = fmt(h.climb_mps, 1, ' m/s'); $('gs').textContent = fmt(h.groundspeed_mps, 1, ' m/s');
+  $('thr').textContent = fmt(h.throttle_pct, 0, ' %');
+  // Battery
+  const b = s.battery;
+  $('c_bat').classList.toggle('stale', st.battery); age('a_bat', b, st.battery);
+  $('volt').textContent = fmt(b.voltage_v, 2); $('amps').textContent = fmt(b.current_a, 1, ' A');
+  $('pct').textContent = b.remaining_pct === null ? '—' : b.remaining_pct + ' %';
+  const pct = b.remaining_pct === null ? 0 : Math.max(0, Math.min(100, b.remaining_pct));
+  const bar = $('batbar'); bar.style.width = pct + '%';
+  bar.style.background = pct > 50 ? 'var(--ok)' : pct > 25 ? 'var(--warn)' : 'var(--bad)';
+  // GPS
+  const g = s.gps;
+  $('c_gps').classList.toggle('stale', st.gps); age('a_gps', g, st.gps);
+  const fixEl = $('fix'); fixEl.textContent = d.gps_fix; fixEl.className = g.fix_type >= 3 ? 'ok' : g.fix_type === 2 ? 'warn' : 'bad';
+  $('sats').textContent = g.satellites ?? '—'; $('hdop').textContent = fmt(g.hdop, 2);
+  $('latlon').textContent = g.lat === null ? '—' : `${g.lat.toFixed(6)}, ${g.lon.toFixed(6)}`;
+  updateMap(g, p);
+  // HUD over the camera
+  $('h_alt').textContent = fmt(p.alt_rel_m, 1, ' m'); $('h_spd').textContent = fmt(h.groundspeed_mps, 1, ' m/s');
+  $('h_mode').textContent = s.heartbeat.mode + (s.heartbeat.armed ? ' · ARMED' : '');
+  $('h_bat').textContent = b.voltage_v === null ? '—' : fmt(b.voltage_v, 1, ' V') + (b.remaining_pct === null ? '' : ` · ${b.remaining_pct}%`);
+  $('h_hdg').textContent = d.heading_deg === null ? '—' : String(Math.round(d.heading_deg) % 360).padStart(3, '0') + '°';
+  // Link
+  const ls = $('lstatus'); ls.textContent = lk.status; ls.className = { up: 'ok', degraded: 'warn', lost: 'bad' }[lk.status] || '';
+  $('hbage').textContent = fmt(lk.hb_age_s, 1, ' s'); $('rxage').textContent = fmt(lk.rx_age_s, 2, ' s');
+  $('txage').textContent = fmt(lk.tx_age_s, 1, ' s ago'); $('nmsg').textContent = lk.messages.toLocaleString();
+  $('nrec').textContent = lk.reconnects; $('sysstat').textContent = s.heartbeat.system_status;
+  const e = $('ekf');
+  e.textContent = s.ekf.age_s === null ? '—' : (d.ekf_position_ok ? 'position ok' : d.ekf_attitude_ok ? 'attitude only' : 'not ready');
+  e.className = s.ekf.age_s === null ? '' : d.ekf_position_ok ? 'ok' : d.ekf_attitude_ok ? 'warn' : 'bad';
+  $('target').textContent = m.info.target || '—';
+  $('foot').textContent = `quad_controller ${m.info.version || ''} · ${m.info.connection || ''} · read-only`;
+  // RC and messages
+  updateRc(s.rc, st);
+  updateMsgs(s.messages);
+}
+function cardinal(h) { return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(h / 45) % 8]; }
+
+function updateRc(rc) {
+  const box = $('rc'); const chs = (rc.channels || []).slice(0, 8);
+  $('c_rc').classList.toggle('stale', rc.age_s === null || rc.age_s > 1); age('a_rc', rc, rc.age_s !== null && rc.age_s > 1);
+  if (!chs.length) { box.innerHTML = '<div class="sub">No RC input yet (is the transmitter on?)</div>'; return; }
+  if (box.children.length !== chs.length) {
+    box.innerHTML = chs.map((_, i) => `<div class="ch"><span class="sub">CH${i + 1}</span><div class="bar"><div></div></div><span class="num" style="text-align:right"></span></div>`).join('');
+  }
+  chs.forEach((us, i) => {
+    const row = box.children[i];
+    row.querySelector('.bar > div').style.width = us ? Math.max(0, Math.min(100, (us - 1000) / 10)) + '%' : '0';
+    row.querySelector('.num').textContent = us || '—';
+  });
+}
+let msgKey = '';
+function updateMsgs(list) {
+  const key = list.map(x => x.text).join('\n');
+  if (key === msgKey) return; msgKey = key;
+  const box = $('msgs');
+  if (!list.length) { box.innerHTML = '<div class="empty">No messages yet</div>'; return; }
+  const now = Date.now();
+  box.innerHTML = list.slice().reverse().map(x => {
+    const t = new Date(now - x.age_s * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+    return `<div class="m sev-${x.severity}"><span class="num sub">${t}</span><span>${SEV[x.severity] || x.severity}</span><span>${esc(x.text)}</span></div>`;
+  }).join('');
+}
+function esc(t) { return t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// ---------- Map ----------
+let map = null, marker = null, trail = null, centred = false;
+function updateMap(g, p) {
+  const note = $('mapnote');
+  if (typeof L === 'undefined') { note.textContent = 'Map unavailable (could not load Leaflet)'; return; }
+  const lat = p.lat ?? g.lat, lon = p.lon ?? g.lon;
+  if (g.fix_type < 2 || lat === null || (lat === 0 && lon === 0)) { note.style.display = 'flex'; note.textContent = 'Waiting for a GPS fix (' + (g.satellites ?? 0) + ' satellites)'; return; }
+  note.style.display = 'none';
+  if (!map) {
+    map = L.map('map', { zoomControl: true, attributionControl: true }).setView([lat, lon], 18);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+    trail = L.polyline([], { color: '#3fa7ff', weight: 3 }).addTo(map);
+    marker = L.circleMarker([lat, lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#e74c3c', fillOpacity: 1 }).addTo(map);
+  }
+  marker.setLatLng([lat, lon]);
+  const pts = trail.getLatLngs(); const prev = pts[pts.length - 1];
+  if (!prev || prev.distanceTo([lat, lon]) > 0.5) { trail.addLatLng([lat, lon]); if (pts.length > 600) { pts.shift(); trail.setLatLngs(pts); } }
+  if (!centred || !map.getBounds().pad(-0.2).contains([lat, lon])) { map.panTo([lat, lon]); centred = true; }
+}
+
+// ---------- Instruments ----------
+function fit(cv) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return [w, h, dpr];
+}
+function drawHorizon() {
+  const cv = $('horizon'), ctx = cv.getContext('2d'); const [w, h, dpr] = fit(cv);
+  const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2, ppd = R / 40; // pixels per degree of pitch
+  ctx.save(); ctx.clearRect(0, 0, w, h);
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(cx, cy); ctx.rotate(-shown.roll * Math.PI / 180); ctx.translate(0, shown.pitch * ppd);
+  const sky = ctx.createLinearGradient(0, -R * 3, 0, 0); sky.addColorStop(0, '#0d2e55'); sky.addColorStop(1, '#3d86d1');
+  ctx.fillStyle = sky; ctx.fillRect(-R * 3, -R * 3, R * 6, R * 3);
+  const gnd = ctx.createLinearGradient(0, 0, 0, R * 3); gnd.addColorStop(0, '#8a5d38'); gnd.addColorStop(1, '#3b2414');
+  ctx.fillStyle = gnd; ctx.fillRect(-R * 3, 0, R * 6, R * 3);
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(-R * 3, 0); ctx.lineTo(R * 3, 0); ctx.stroke();
+  // Pitch ladder
+  ctx.fillStyle = '#fff'; ctx.font = `${11 * dpr}px system-ui`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for (let deg = -60; deg <= 60; deg += 5) {
+    if (!deg) continue; const y = -deg * ppd, len = deg % 10 ? R * 0.12 : R * 0.25;
+    ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); ctx.moveTo(-len, y); ctx.lineTo(len, y); ctx.stroke();
+    if (deg % 10 === 0) { ctx.fillText(Math.abs(deg), len + 4 * dpr, y); }
+  }
+  ctx.restore();
+  // Roll scale and pointer (fixed to the case)
+  ctx.save(); ctx.translate(cx, cy); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2 * dpr;
+  for (const t of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) {
+    const a = (t - 90) * Math.PI / 180, r1 = R * 0.92, r2 = R * (t % 30 ? 0.86 : 0.82);
+    ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
+  }
+  ctx.rotate(-shown.roll * Math.PI / 180);
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(0, -R * 0.8); ctx.lineTo(-R * 0.05, -R * 0.7); ctx.lineTo(R * 0.05, -R * 0.7); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // Aircraft symbol
+  ctx.save(); ctx.translate(cx, cy); ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 4 * dpr; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-R * 0.45, 0); ctx.lineTo(-R * 0.15, 0); ctx.lineTo(-R * 0.08, R * 0.07);
+  ctx.moveTo(R * 0.45, 0); ctx.lineTo(R * 0.15, 0); ctx.lineTo(R * 0.08, R * 0.07); ctx.stroke();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, 0, 4 * dpr, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#243140'; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.arc(cx, cy, R - 1.5 * dpr, 0, Math.PI * 2); ctx.stroke();
+}
+function drawCompass() {
+  const cv = $('compass'), ctx = cv.getContext('2d'); const [w, h, dpr] = fit(cv);
+  ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#0e141b'; ctx.fillRect(0, 0, w, h);
+  const ppd = w / 120, cx = w / 2, hdg = ((shown.hdg % 360) + 360) % 360;
+  ctx.strokeStyle = '#8b9bab'; ctx.fillStyle = '#e6edf3'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let d = Math.floor((hdg - 70) / 5) * 5; d <= hdg + 70; d += 5) {
+    const x = cx + (d - hdg) * ppd, n = ((d % 360) + 360) % 360, major = n % 30 === 0;
+    ctx.lineWidth = (major ? 2 : 1) * dpr; ctx.beginPath(); ctx.moveTo(x, h); ctx.lineTo(x, h - (major ? h * 0.35 : n % 10 ? h * 0.12 : h * 0.22)); ctx.stroke();
+    if (major) {
+      const lbl = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n] ?? String(n);
+      ctx.font = `${(lbl.length === 1 ? 15 : 12) * dpr}px system-ui`; ctx.fillStyle = lbl === 'N' ? '#ff6b5e' : '#e6edf3';
+      ctx.fillText(lbl, x, h * 0.12);
+    }
+  }
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.moveTo(cx, h * 0.55); ctx.lineTo(cx - 7 * dpr, h); ctx.lineTo(cx + 7 * dpr, h); ctx.closePath(); ctx.fill();
+}
+function frame() {
+  const k = 0.25;
+  shown.roll = lerp(shown.roll, target.roll, k); shown.pitch = lerp(shown.pitch, target.pitch, k);
+  shown.hdg = lerpAngle(shown.hdg, target.hdg, k);
+  drawHorizon(); drawCompass(); requestAnimationFrame(frame);
+}
+
+// ---------- Camera ----------
+const cam = { paused: false, live: false, timer: null };
+async function camCheck() {
+  clearTimeout(cam.timer);
+  if (cam.paused || document.hidden) return;
+  try {
+    const r = await fetch('camera/status.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const st = await r.json();
+    $('camstate').textContent = st.error ? st.error : '';
+    if (!cam.live) camStart();
+  } catch (e) {
+    camStop('Camera offline', true);
+    cam.timer = setTimeout(camCheck, 5000);
+  }
+}
+function camStart() {
+  cam.live = true; $('camoff').style.display = 'none';
+  $('camimg').src = 'camera/stream.mjpg?t=' + Date.now();
+}
+function camStop(text, hint = false) {
+  cam.live = false; const img = $('camimg'); img.removeAttribute('src');
+  const off = $('camoff'); off.style.display = 'flex'; off.firstElementChild.textContent = text;
+  off.lastElementChild.style.display = hint ? '' : 'none';
+}
+$('camimg').addEventListener('error', () => { if (cam.live) { camStop('Camera offline', true); cam.timer = setTimeout(camCheck, 3000); } });
+$('campause').addEventListener('click', e => {
+  cam.paused = !cam.paused; e.target.setAttribute('aria-pressed', cam.paused); e.target.textContent = cam.paused ? 'Resume video' : 'Pause video';
+  if (cam.paused) camStop('Video paused'); else camCheck();
+});
+$('hudtoggle').addEventListener('click', e => {
+  const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', on);
+  document.querySelector('.hud').style.display = on ? '' : 'none';
+});
+// Stop the stream while the tab is hidden, so the camera can switch itself off.
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (cam.live) camStop('Video paused while the tab is hidden'); } else camCheck(); });
+
+connect(); camCheck(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -21,6 +21,9 @@ after="$(git rev-parse --short HEAD)"
 
 .venv/bin/pip install --quiet -e .
 sudo systemctl restart quad-controller
+if systemctl cat quad-camera >/dev/null 2>&1; then
+  sudo -n systemctl restart quad-camera || echo "quad-camera not restarted: run sudo ./scripts/install_service.sh once"
+fi
 sleep 2
 sudo systemctl status quad-controller --no-pager --lines=5 || true
 echo "Deployed $before -> $after on branch $(git rev-parse --abbrev-ref HEAD)"

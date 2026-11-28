@@ -7,7 +7,7 @@ The Pi opens an outbound tunnel to Cloudflare, so nothing on your home router is
 | Hostname | Goes to | Used for |
 | --- | --- | --- |
 | `<name>-ssh.<domain>` | Pi port 22 | SSH from the laptop, or a terminal in any browser |
-| `<name>.<domain>` | Pi port 8000 | The dashboard (Phase 2). Shows a 502 behind the login until then |
+| `<name>.<domain>` | Pi port 8000 | The dashboard (Phase 2), served by the quad-controller service |
 
 ## What you need
 
@@ -85,7 +85,7 @@ This uses your normal SSH key, so it works with or without step 3.
 | `verify` says FAIL | The Access application is missing, or its hostname does not match exactly |
 | Browser shows Cloudflare error 1033 | `cloudflared` is not running on the Pi: `sudo systemctl status cloudflared` |
 | Browser SSH asks for a password | Step 3 is not done, or the principal does not match your email name |
-| `<name>.<domain>` shows 502 after login | Expected until the Phase 2 dashboard listens on port 8000 |
+| `<name>.<domain>` shows 502 after login | The quad-controller service is down, or the dashboard could not bind port 8000: `journalctl -u quad-controller -n 30` |
 
 ## Safety
 

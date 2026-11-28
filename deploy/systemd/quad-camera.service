@@ -1,0 +1,24 @@
+# Installed by scripts/install_service.sh, which fills in @USER@ and @REPO@.
+# The Pi Camera stream on 127.0.0.1:8001. The dashboard (quad-controller on
+# port 8000) proxies /camera/ here. The camera only runs while someone watches.
+[Unit]
+Description=Quad camera (MJPEG stream for the dashboard)
+After=network-online.target
+
+[Service]
+Type=simple
+User=@USER@
+Group=@USER@
+SupplementaryGroups=video
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+# 1296x972 is the OV5647's full field of view. Colour settings saved from the
+# page (~/.config/quad_controller/camera.json) are loaded on start.
+ExecStart=@REPO@/.venv/bin/python -m quad_controller.camera --port 8001 --width 1296 --height 972
+Restart=on-failure
+RestartSec=3
+# Video must never starve the MAVLink service.
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

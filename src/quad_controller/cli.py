@@ -1,6 +1,6 @@
 """`quadctl` command line.
 
-quadctl run              connect, keep the link alive and log status (the systemd service)
+quadctl run              connect, keep the link alive, log status, serve the web dashboard
 quadctl telemetry        live terminal view of attitude, GPS, battery, RC and messages
 quadctl record           save telemetry to a file at 10 Hz
 quadctl replay <file>    play a recording back in the terminal view
@@ -45,6 +45,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--record", nargs="?", const="auto", help="also record telemetry (optional file name)"
     )
+    p.add_argument("--no-web", action="store_true", help="don't serve the web dashboard")
+    p.add_argument("--web-host", help="dashboard bind address (default: config, 127.0.0.1)")
+    p.add_argument("--web-port", type=int, help="dashboard port (default: config, 8000)")
 
     p = sub.add_parser("telemetry", parents=[common], help="live terminal telemetry view")
     p.add_argument("--record", nargs="?", const="auto", help="also record (optional file name)")
@@ -164,7 +167,10 @@ async def _run(cfg: Config, args) -> int:
     link.subscribe(on_message)
     started = time.monotonic()
     recorder = None
+    web = None
     async with link:
+        if cfg.web.enabled and not args.no_web:
+            web = _start_web(cfg, args, link)
         if args.record is not None:
             path = _recording_path(cfg, args.record)
             recorder = Recorder(link, path, cfg.recorder.rate_hz, target=cfg.target.name)
@@ -188,10 +194,29 @@ async def _run(cfg: Config, args) -> int:
                 elif link.watchdog.status is not LinkStatus.LOST:
                     log_event(log, logging.INFO, "status", **status_fields(link))
         finally:
+            if web is not None:
+                await web.stop()
             if recorder is not None:
                 await recorder.stop()
     log_event(log, logging.INFO, "stopped", heartbeats=link.state.heartbeat.count)
     return 0
+
+
+def _start_web(cfg: Config, args, link):
+    from quad_controller.web import WebServer, create_app
+
+    host = args.web_host or cfg.web.host
+    port = args.web_port or cfg.web.port
+    app = create_app(
+        link,
+        info={"target": cfg.target.name, "connection": cfg.target.connection},
+        rate_hz=cfg.web.rate_hz,
+        camera_url=cfg.web.camera_url or None,
+    )
+    server = WebServer(app, host, port)
+    server.start()
+    log_event(log, logging.INFO, "dashboard", url=f"http://{host}:{port}/")
+    return server
 
 
 def cmd_telemetry(cfg: Config, args) -> int:
