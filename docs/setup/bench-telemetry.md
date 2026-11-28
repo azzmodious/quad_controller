@@ -34,6 +34,8 @@ Indoors expect no GPS fix and EKF `pos ✗`; that is normal. Ctrl+C quits.
 
 On a narrow screen (the phone) the panels stack; scroll if needed, or use `--no-screen`.
 
+The clock at the top left ticks every update, so a frozen screen is easy to spot. The view draws 4 times a second; over a slow link try `--fps 2`. If the terminal stops taking output (for example a backgrounded browser tab), frames are skipped rather than queued, and the link keeps running underneath.
+
 ## 4. Link-lost test
 
 With the live view open, unplug the USB cable (or the TELEM2 lead). Within 3 s the top line turns red **LOST**. Plug it back in: it reconnects by itself and goes green again. On USB the Pixhawk reboots when it loses power, so the first seconds after replugging can show DEGRADED while it starts.

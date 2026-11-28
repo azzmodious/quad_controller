@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import json
 import math
 import time
 
 import pytest
 from rich.console import Console
+from rich.text import Text
 
 from quad_controller.cli import main
 from quad_controller.commands import CommandBlocked, CommandSender, flight_commands_allowed
@@ -436,3 +438,47 @@ def test_link_config_validation(tmp_path):
     streams = load_config(f, env={}).link.streams
     assert streams["ATTITUDE"] == 50.0 and streams["SYS_STATUS"] == 2.0  # merged
     assert load_config(env={}).link.lost_after_s == 3.0
+
+
+def test_live_screen_never_blocks_the_loop_on_a_stuck_terminal():
+    """Browser SSH can stop reading output; drawing must not stall the link."""
+    import threading
+
+    from quad_controller.tui import LiveScreen
+
+    gate = threading.Event()
+
+    class StuckFile(io.StringIO):
+        def write(self, s):
+            gate.wait(5)  # the terminal stops accepting output
+            return super().write(s)
+
+        def isatty(self):
+            return False
+
+    async def go():
+        screen = LiveScreen(Console(file=StuckFile(), width=80), screen=False)
+        ticks = 0
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 0.5:
+            screen.draw(Text("frame"))
+            ticks += 1
+            await asyncio.sleep(0.01)
+        assert ticks > 20  # the loop kept running
+        assert screen.drawn == 1 and screen.dropped == ticks - 1
+        gate.set()
+        await screen.flush()
+        assert screen.draw(Text("caught up"))  # draws again once the terminal is back
+        await screen.flush()
+
+    asyncio.run(go())
+
+
+def test_frames_are_small_enough_for_browser_ssh():
+    s = VehicleState()
+    s.apply(_decode(MAV.attitude_encode(0, math.radians(12), math.radians(-4), 1, 0, 0, 0)), 1.0)
+    buf = io.StringIO()
+    Console(file=buf, width=100, force_terminal=True, color_system="truecolor").print(
+        render(s, LinkInfo(status="up"), now=1.1)
+    )
+    assert len(buf.getvalue().encode()) < 8000
