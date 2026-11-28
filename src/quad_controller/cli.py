@@ -50,6 +50,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--record", nargs="?", const="auto", help="also record (optional file name)")
     p.add_argument("--duration", type=float, help="stop after this many seconds")
     p.add_argument("--no-screen", action="store_true", help="draw inline, not full screen")
+    p.add_argument("--fps", type=float, default=4.0, help="screen updates per second (default 4)")
 
     p = sub.add_parser("record", parents=[common], help="record telemetry to a file")
     p.add_argument("--out", help="file (.jsonl or .jsonl.gz); default: recordings folder")
@@ -217,10 +218,9 @@ def _waiting_hint(cfg: Config, link, waited: float) -> str | None:
 
 async def _telemetry(cfg: Config, args) -> int:
     from rich.console import Console
-    from rich.live import Live
 
     from quad_controller.recorder import Recorder
-    from quad_controller.tui import LinkInfo, render
+    from quad_controller.tui import LinkInfo, LiveScreen, render
 
     stop = _stop_event()
     console = Console()
@@ -235,7 +235,8 @@ async def _telemetry(cfg: Config, args) -> int:
             recorder.start()
             info.recording = path.name
         try:
-            with Live(console=console, refresh_per_second=10, screen=not args.no_screen) as live:
+            period = 1.0 / max(0.5, args.fps)
+            with LiveScreen(console, screen=not args.no_screen) as screen:
                 while not stop.is_set():
                     if args.duration is not None and time.monotonic() - started >= args.duration:
                         break
@@ -243,8 +244,9 @@ async def _telemetry(cfg: Config, args) -> int:
                     info.rx_age_s = link.watchdog.rx_age()
                     info.tx_age_s = link.watchdog.tx_age()
                     info.hint = _waiting_hint(cfg, link, time.monotonic() - started)
-                    live.update(render(link.state, info, width=console.width))
-                    await _wait(stop, 0.1)
+                    screen.draw(render(link.state, info, width=console.width))
+                    await _wait(stop, period)
+                await screen.flush()
         finally:
             if recorder is not None:
                 await recorder.stop()
@@ -282,10 +284,9 @@ def cmd_replay(cfg: Config, args) -> int:
 
 async def _replay(args) -> int:
     from rich.console import Console
-    from rich.live import Live
 
     from quad_controller.recorder import read_recording, replay
-    from quad_controller.tui import LinkInfo, render
+    from quad_controller.tui import LinkInfo, LiveScreen, render
 
     stop = _stop_event()
     try:
@@ -299,13 +300,14 @@ async def _replay(args) -> int:
         target=str(header.get("target") or ""),
         source="replay",
     )
-    with Live(console=console, refresh_per_second=10, screen=not args.no_screen) as live:
+    with LiveScreen(console, screen=not args.no_screen) as screen:
         async for frame in replay(args.file, speed=args.speed):
             if stop.is_set():
                 break
             info.status = frame.link
             info.rx_age_s = frame.state.heartbeat.age()
-            live.update(render(frame.state, info, width=console.width))
+            screen.draw(render(frame.state, info, width=console.width))
+        await screen.flush()
     return 0
 
 

@@ -6,11 +6,15 @@ same view shows live data, replays and test fixtures.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import math
 import time
 from dataclasses import dataclass
 
+from rich.console import Console
 from rich.console import Group as RGroup
+from rich.live import Live
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
@@ -92,16 +96,35 @@ def horizon(roll_deg: float | None, pitch_deg: float | None, w: int = 29, h: int
     mask = horizon_mask(roll_deg, pitch_deg, w, h)
     cx, cy = (w - 1) // 2, (h - 1) // 2
     for row in range(h):
+        cells = []
         for col in range(w):
             style = GROUND if mask[row][col] else SKY
             ch = " "
             if row == cy and abs(col - cx) <= 4:
                 ch = "┼" if col == cx else "─"
                 style = "bold yellow " + style
-            out.append(ch, style=style)
+            cells.append((ch, style))
+        _append_runs(out, cells)
         if row < h - 1:
             out.append("\n")
     return out
+
+
+def _append_runs(out: Text, cells: list[tuple[str, str]]) -> None:
+    """Append characters, merging neighbours with the same style.
+
+    One style change per run instead of per character keeps each frame small,
+    which matters over browser SSH through the tunnel.
+    """
+    run, run_style = "", None
+    for ch, style in cells:
+        if style != run_style and run:
+            out.append(run, style=run_style)
+            run = ""
+        run += ch
+        run_style = style
+    if run:
+        out.append(run, style=run_style)
 
 
 _POINTS = {0: "N", 45: "NE", 90: "E", 135: "SE", 180: "S", 225: "SW", 270: "W", 315: "NW"}
@@ -126,9 +149,7 @@ def compass_tape(heading: float | None, width: int = 37, deg_per_char: float = 5
         for j, c in enumerate(label):
             if 0 <= start + j < width:
                 chars[start + j] = c
-    line = "".join(chars)
-    for c in line:
-        out.append(c, style="bold cyan" if c.isalpha() else "grey62")
+    _append_runs(out, [(c, "bold cyan" if c.isalpha() else "grey62") for c in chars])
     out.append("\n" + " " * half + "▲", style="bold yellow")
     out.append(f"  {heading:05.1f}°", style="bold")
     return out
@@ -175,6 +196,8 @@ def _kv_table() -> Table:
 
 def header(state: VehicleState, info: LinkInfo, now: float) -> Text:
     t = Text()
+    # A ticking clock makes a frozen screen obvious.
+    t.append(time.strftime("%H:%M:%S") + " ", style="grey62")
     t.append(f" LINK {info.status.upper()} ", style=_LINK_STYLE.get(info.status, "bold"))
     t.append(f"  rx {_fmt(info.rx_age_s, '.1f', 's')}  tx {_fmt(info.tx_age_s, '.1f', 's')}  ")
     hb = state.heartbeat
@@ -316,3 +339,42 @@ def render(state: VehicleState, info: LinkInfo, now: float | None = None, width:
         # Narrow terminal (phone): stack the panels.
         parts += [att, pos, bat, msgs, rc]
     return RGroup(*parts)
+
+
+class LiveScreen:
+    """Draws frames without ever blocking the event loop.
+
+    Writing to a slow terminal (browser SSH, a backgrounded tab) can block. The
+    write happens in a worker thread; while it is still busy, new frames are
+    dropped instead of queued, so the link keeps running and the screen catches
+    up with the newest state as soon as the terminal accepts output again.
+    """
+
+    def __init__(self, console: Console, screen: bool = True) -> None:
+        self.live = Live(console=console, auto_refresh=False, screen=screen)
+        self.drawn = 0
+        self.dropped = 0
+        self._task: asyncio.Task | None = None
+
+    def __enter__(self) -> LiveScreen:
+        self.live.__enter__()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.live.__exit__(*exc)
+
+    def draw(self, renderable) -> bool:
+        if self._task is not None and not self._task.done():
+            self.dropped += 1
+            return False
+        self._task = asyncio.get_running_loop().create_task(
+            asyncio.to_thread(self.live.update, renderable, refresh=True)
+        )
+        self.drawn += 1
+        return True
+
+    async def flush(self, timeout: float = 2.0) -> None:
+        """Wait (briefly) for the last frame to finish drawing."""
+        if self._task is not None:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(asyncio.shield(self._task), timeout)
