@@ -55,6 +55,17 @@ logging:
   backup_count: 10
   console: true
 
+web:
+  # The browser dashboard (Phase 2), served by `quadctl run`. Read-only: it
+  # never sends commands to the autopilot.
+  enabled: true
+  host: 127.0.0.1    # local only; the Cloudflare tunnel publishes it as drone01.<domain>
+  port: 8000
+  rate_hz: 10        # telemetry updates per second to each browser
+  # The camera service (python -m quad_controller.camera, or the quad-camera
+  # systemd unit). The dashboard proxies /camera/ to it. "" hides the camera.
+  camera_url: "http://127.0.0.1:8001"
+
 safety:
   # Phase 0 code never arms or sends mode changes. This flag exists now so that
   # later phases have one place to check. Leave false until Phase 5 passes.

@@ -4,10 +4,12 @@ A first, small step toward Phase 3. It needs no extra Python packages: frames
 come from `rpicam-vid --codec mjpeg` (part of Raspberry Pi OS) and are served
 with the standard library's HTTP server.
 
-    python -m quad_controller.camera            # http://localhost:8000/camera
+    python -m quad_controller.camera            # http://localhost:8001/camera/
 
-The Cloudflare tunnel already sends drone01.<domain> to localhost:8000, behind
-Cloudflare Access, so the page is reachable from anywhere you can sign in.
+The dashboard (``quadctl run`` on port 8000, which the Cloudflare tunnel
+publishes as drone01.<domain>) proxies /camera/ here, so the camera page and the
+stream are reachable from anywhere you can sign in. It runs as its own process
+(the quad-camera service) so video can never slow down the MAVLink link.
 
 The camera only runs while someone is watching: it starts on the first viewer
 and stops a few seconds after the last one leaves.
@@ -250,8 +252,11 @@ class RpicamSource:
             except subprocess.TimeoutExpired:
                 proc.kill()
         # Let the stderr reader catch the process's last words for last_error().
-        if self._stderr_thread is not None:
-            self._stderr_thread.join(timeout=1)
+        # stop() can run on another thread (a settings change) while frames() is
+        # still starting this thread, so only join one that has started.
+        reader = self._stderr_thread
+        if reader is not None and reader.ident is not None:
+            reader.join(timeout=1)
 
     def last_error(self) -> str:
         """The most useful recent stderr line, for the status page."""
@@ -763,7 +768,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument(
         "--host", default="127.0.0.1", help="bind address (default: local only, for the tunnel)"
     )
-    p.add_argument("--port", type=int, default=8000)
+    p.add_argument(
+        "--port", type=int, default=8001, help="default 8001; the dashboard on 8000 proxies it"
+    )
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--fps", type=int, default=15)

@@ -1,9 +1,10 @@
 # Pi Camera live view
 
-A first step toward Phase 3: a live MJPEG view and snapshots in the browser,
-served on `localhost:8000`, which the Cloudflare tunnel already publishes as
-`drone01.<your domain>` behind Cloudflare Access. Everything here works over
-browser SSH; nobody needs to be at the quad.
+A live MJPEG view and snapshots in the browser, served on `localhost:8001` by
+the `quad-camera` service. The dashboard on port 8000 (see
+[dashboard.md](dashboard.md)) shows it and proxies this page at
+`https://drone01.<your domain>/camera/`. Everything here works over browser
+SSH; nobody needs to be at the quad.
 
 ## 1. Check the camera
 
@@ -20,7 +21,8 @@ check `dmesg | grep -i -E "imx|camera|unicam|rp1-cfe"` and the ribbon cable
 
 ```bash
 cd ~/quad_controller && git pull
-.venv/bin/python -m quad_controller.camera
+sudo systemctl stop quad-camera      # if the service is installed; it holds the camera
+.venv/bin/python -m quad_controller.camera --port 8001
 ```
 
 Open `https://drone01.<your domain>/camera/` and sign in with the Access PIN.
@@ -56,7 +58,7 @@ From the command line instead:
 
 - **"Pipeline handler in use by another process"**: something else holds the
   camera (an `rpicam-*` command still running). `pkill -f rpicam` and retry.
-- **"cannot listen on 127.0.0.1:8000"**: another process is on port 8000.
-  `ss -ltnp | grep 8000` shows which.
+- **"cannot listen on 127.0.0.1:8001"**: another process is on port 8001
+  (usually the quad-camera service). `ss -ltnp | grep 8001` shows which.
 - **Page loads but the picture stutters**: try the Low bandwidth button, or
   run with `--width 640 --height 480 --fps 10`.
