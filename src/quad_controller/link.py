@@ -111,6 +111,9 @@ def claim_serial(conn, device: str) -> None:
             others=others,
             hint="another program is reading the Pixhawk port; stop it or the link will flap",
         )
+        # No TIOCEXCL here: it stays on the tty while the other program holds it
+        # open, so it would lock us out when we reopen after a read error.
+        return
     with contextlib.suppress(OSError, AttributeError):
         fcntl.ioctl(fd, termios.TIOCEXCL)
 

@@ -504,3 +504,25 @@ def test_serial_port_has_one_reader():
         os.close(controller)
     assert callable(claim_serial)
     assert port_users("/dev/does-not-exist") == []
+
+
+@pytest.mark.skipif(not hasattr(os, "openpty"), reason="needs a pseudo-terminal")
+def test_port_shared_with_another_program_is_not_made_exclusive(monkeypatch):
+    """If another program already has the port, setting TIOCEXCL would lock us out on reopen."""
+    import fcntl
+    import termios
+
+    import quad_controller.link as link_mod
+
+    calls = []
+    real_ioctl = fcntl.ioctl
+    monkeypatch.setattr(
+        fcntl, "ioctl", lambda fd, req, *a: calls.append(req) or real_ioctl(fd, req, *a)
+    )
+    monkeypatch.setattr(link_mod, "port_users", lambda device, exclude_pid=None: ["1 other"])
+    controller, device_fd = os.openpty()
+    conn = MavLink(os.ttyname(device_fd))._default_connect()
+    conn.close()
+    os.close(device_fd)
+    os.close(controller)
+    assert termios.TIOCEXCL not in calls
