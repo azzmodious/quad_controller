@@ -22,6 +22,7 @@ import contextlib
 import json
 import logging
 import time
+from collections import deque
 from importlib import resources
 from typing import Any
 
@@ -34,6 +35,7 @@ from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from quad_controller import __version__
+from quad_controller.watchdog import LinkEvent, LinkStatus
 
 log = logging.getLogger("quad_controller.web")
 
@@ -53,7 +55,38 @@ HOP_HEADERS = {
 CAMERA_BODY_LIMIT = 64 * 1024
 
 
-def snapshot(link, info: dict[str, Any] | None = None, now: float | None = None) -> dict:
+class LinkHistory:
+    """Recent link status changes, so the page can show how often the link dips."""
+
+    def __init__(self, watchdog, keep: int = 50) -> None:
+        self.events: deque[tuple[float, LinkEvent]] = deque(maxlen=keep)
+        watchdog.subscribe(self._on_event)
+
+    def _on_event(self, event: LinkEvent) -> None:
+        self.events.append((time.monotonic(), event))
+
+    def summary(self, now: float, window_s: float = 600.0) -> dict:
+        recent = [(t, e) for t, e in self.events if now - t <= window_s]
+        dips = [(t, e) for t, e in recent if e.status in (LinkStatus.DEGRADED, LinkStatus.LOST)]
+        last = dips[-1] if dips else None
+        return {
+            "dips_10min": len(dips),
+            "last_dip": None
+            if last is None
+            else {
+                "ago_s": round(now - last[0], 1),
+                "status": str(last[1].status),
+                "reason": last[1].reason,
+            },
+        }
+
+
+def snapshot(
+    link,
+    info: dict[str, Any] | None = None,
+    now: float | None = None,
+    history: LinkHistory | None = None,
+) -> dict:
     """Everything the page shows, as plain JSON-able data."""
     now = time.monotonic() if now is None else now
     s = link.state
@@ -62,6 +95,8 @@ def snapshot(link, info: dict[str, Any] | None = None, now: float | None = None)
         "time": time.time(),
         "link": {
             "status": str(link.watchdog.status),
+            "reason": link.watchdog.evaluate(now)[1],
+            **(history.summary(now) if history else {}),
             "rx_age_s": None if rx is None else round(rx, 2),
             "tx_age_s": None if tx is None else round(tx, 2),
             "hb_age_s": _r(s.heartbeat.age(now)),
@@ -102,13 +137,14 @@ def create_app(
     info = {"version": __version__, "read_only": True, **(info or {})}
     period = 1.0 / max(0.5, min(rate_hz, 30.0))
     page = dashboard_page()
+    history = LinkHistory(link.watchdog)
     camera: dict[str, httpx.AsyncClient] = {}
 
     async def index(_request: Request) -> Response:
         return Response(page, media_type="text/html; charset=utf-8", headers=_NO_STORE)
 
     async def state(_request: Request) -> Response:
-        return JSONResponse(snapshot(link, info), headers=_NO_STORE)
+        return JSONResponse(snapshot(link, info, history=history), headers=_NO_STORE)
 
     async def healthz(_request: Request) -> Response:
         return PlainTextResponse("ok\n")
@@ -119,7 +155,7 @@ def create_app(
         try:
             while not receiver.done():
                 # One send at a time: a slow browser gets fewer frames, never a queue.
-                await socket.send_text(json.dumps(snapshot(link, info)))
+                await socket.send_text(json.dumps(snapshot(link, info, history=history)))
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(asyncio.shield(receiver), period)
         except (WebSocketDisconnect, RuntimeError, OSError):

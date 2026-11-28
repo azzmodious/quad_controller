@@ -47,6 +47,28 @@ def test_snapshot_has_everything_the_page_shows():
     assert snap["info"] == {"target": "sitl"}
 
 
+def test_link_dips_are_counted_with_their_reason():
+    from quad_controller.web import LinkHistory
+
+    link = _link()
+    wd = link.watchdog
+    history = LinkHistory(wd)
+    t0 = time.monotonic()
+    wd.heartbeat_received(t0)
+    wd.heartbeat_sent(t0)
+    wd.check(t0)  # up
+    wd.check(t0 + 1.5)  # nothing for 1.5 s: degraded
+    wd.heartbeat_received(t0 + 1.6)
+    wd.heartbeat_sent(t0 + 1.6)
+    wd.check(t0 + 1.6)  # up again
+    summary = history.summary(time.monotonic())
+    assert summary["dips_10min"] == 1
+    assert summary["last_dip"]["status"] == "degraded"
+    assert "nothing from the autopilot" in summary["last_dip"]["reason"]
+    snap = snapshot(link, history=history)
+    assert snap["link"]["dips_10min"] == 1 and "reason" in snap["link"]
+
+
 def test_page_state_and_websocket():
     link = _link()
     link.state.heartbeat.mode = "LOITER"
