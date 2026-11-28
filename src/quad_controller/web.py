@@ -1,14 +1,24 @@
 """Phase 2 web dashboard: live telemetry and the camera in the browser.
 
 The dashboard runs inside the ``quadctl run`` service, because that process
-owns the Pixhawk link (a serial port has one owner). It is read-only: there is
-no route here that sends anything to the autopilot.
+owns the Pixhawk link (a serial port has one owner). Watching needs no login.
+Commands need the dashboard password (see quad_controller.auth) and are only
+allowed where quad_controller.control.command_policy says so: the simulator,
+never the real aircraft until Phase 5.
 
     GET  /                  the dashboard page
     GET  /api/state         one telemetry snapshot (JSON)
     WS   /ws                telemetry at ``web.rate_hz``; answers {"ping": x} with {"pong": x}
     *    /camera/...        proxied to the camera service (python -m quad_controller.camera)
     GET  /healthz           "ok"
+    GET  /api/session       signed in? password set? are commands allowed here?
+    POST /api/login         {"password": ...} -> session cookie
+    POST /api/logout
+    POST /api/command       {"action": "arm|disarm|takeoff|land|rtl|mode", "mode", "alt_m"}
+
+POSTs to /api/ need the header ``X-QC-Request: 1``, which a page on another
+site cannot send without a CORS preflight that we never allow, and the
+session cookie is SameSite=Strict.
 
 The camera runs as its own process so video can never starve the MAVLink link.
 Proxying it here keeps everything on one origin, which is what the Cloudflare
@@ -133,8 +143,11 @@ def create_app(
     rate_hz: float = 10.0,
     camera_url: str | None = "http://127.0.0.1:8001",
     camera_transport: httpx.AsyncBaseTransport | None = None,
+    controller=None,
+    auth=None,
 ) -> Starlette:
-    info = {"version": __version__, "read_only": True, **(info or {})}
+    read_only = controller is None or not controller.allowed
+    info = {"version": __version__, "read_only": read_only, **(info or {})}
     period = 1.0 / max(0.5, min(rate_hz, 30.0))
     page = dashboard_page()
     history = LinkHistory(link.watchdog)
@@ -205,6 +218,99 @@ def create_app(
 
         return StreamingResponse(relay(), status_code=upstream.status_code, headers=out_headers)
 
+    def session_token(request: Request) -> str | None:
+        return request.cookies.get(COOKIE)
+
+    def signed_in(request: Request) -> bool:
+        return auth is not None and auth.valid(session_token(request))
+
+    def same_site_post(request: Request) -> bool:
+        if request.headers.get("x-qc-request") != "1":
+            return False
+        origin = request.headers.get("origin")
+        return not origin or origin.split("://", 1)[-1] == request.headers.get("host")
+
+    async def read_json(request: Request) -> dict:
+        body = await request.body()
+        if len(body) > 4096:
+            raise ValueError("body too large")
+        doc = json.loads(body or b"{}")
+        if not isinstance(doc, dict):
+            raise ValueError("body must be an object")
+        return doc
+
+    async def session(request: Request) -> Response:
+        doc = {
+            "signed_in": signed_in(request),
+            "password_set": auth is not None and auth.password_set(),
+            "login_enabled": auth is not None,
+            "control": controller.policy()
+            if controller
+            else {"allowed": False, "reason": "commands are off"},
+        }
+        return JSONResponse(doc, headers=_NO_STORE)
+
+    async def login(request: Request) -> Response:
+        if auth is None:
+            return _err(404, "login is turned off")
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        try:
+            doc = await read_json(request)
+        except ValueError as exc:
+            return _err(400, str(exc))
+        password = doc.get("password")
+        if not isinstance(password, str) or not password:
+            return _err(400, "password missing")
+        if not auth.password_set():
+            return _err(409, "no password set yet. On the Pi run: quadctl set-password")
+        try:
+            token = auth.login(password)
+        except PermissionError as exc:
+            return _err(429, str(exc))
+        if token is None:
+            log.warning("dashboard login failed from %s", _client(request))
+            return _err(401, "wrong password")
+        log.info("dashboard login from %s", _client(request))
+        resp = JSONResponse({"signed_in": True}, headers=_NO_STORE)
+        resp.set_cookie(
+            COOKIE,
+            token,
+            max_age=int(auth.session_s),
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+            path="/",
+        )
+        return resp
+
+    async def logout(request: Request) -> Response:
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        if auth is not None:
+            auth.logout(session_token(request))
+        resp = JSONResponse({"signed_in": False}, headers=_NO_STORE)
+        resp.delete_cookie(COOKIE, path="/")
+        return resp
+
+    async def command(request: Request) -> Response:
+        if controller is None:
+            return _err(404, "commands are off")
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        if not signed_in(request):
+            return _err(401, "sign in first")
+        try:
+            doc = await read_json(request)
+            outcome = await controller.run(
+                str(doc.get("action", "")), mode=doc.get("mode"), alt_m=doc.get("alt_m")
+            )
+        except PermissionError as exc:
+            return _err(403, str(exc))
+        except ValueError as exc:
+            return _err(400, str(exc))
+        return JSONResponse(outcome.as_dict(), headers=_NO_STORE)
+
     async def camera_redirect(_request: Request) -> Response:
         return Response(status_code=301, headers={"Location": "/camera/"})
 
@@ -222,6 +328,10 @@ def create_app(
         Route("/", index),
         Route("/api/state", state),
         Route("/healthz", healthz),
+        Route("/api/session", session),
+        Route("/api/login", login, methods=["POST"]),
+        Route("/api/logout", logout, methods=["POST"]),
+        Route("/api/command", command, methods=["POST"]),
         WebSocketRoute("/ws", ws),
         Route("/camera", camera_redirect),
         Route("/camera/{path:path}", camera_proxy, methods=["GET", "HEAD", "POST"]),
@@ -230,6 +340,18 @@ def create_app(
 
 
 _NO_STORE = {"Cache-Control": "no-store"}
+COOKIE = "qc_session"
+
+
+def _err(code: int, message: str) -> Response:
+    return JSONResponse({"error": message}, status_code=code, headers=_NO_STORE)
+
+
+def _client(request: Request) -> str:
+    # Through the tunnel, cloudflared passes the visitor's address along.
+    return request.headers.get("cf-connecting-ip") or (
+        request.client.host if request.client else "?"
+    )
 
 
 async def _answer_pings(socket: WebSocket) -> None:

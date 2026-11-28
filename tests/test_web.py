@@ -97,20 +97,180 @@ def test_page_state_and_websocket():
             assert seen_pong and "RTL" in modes
 
 
-def test_dashboard_is_read_only():
-    """Nothing but the camera colour settings accepts a write, and nothing imports commands."""
+def test_without_a_controller_only_the_camera_accepts_writes():
     app = create_app(_link())
-    writable = [
-        r.path for r in app.routes if getattr(r, "methods", None) and r.methods - {"GET", "HEAD"}
-    ]
-    assert writable == ["/camera/{path:path}"]
-    from pathlib import Path
+    with TestClient(app) as client:
+        r = client.post("/api/command", json={"action": "arm"}, headers=CSRF)
+        assert r.status_code == 404
+        assert client.get("/api/session").json()["control"]["allowed"] is False
 
-    import quad_controller.web as web
 
-    source = Path(web.__file__).read_text(encoding="utf-8")
-    assert "commands" not in source.replace("no route here that sends", "")
-    assert "CommandSender" not in source and "command_long" not in source
+CSRF = {"X-QC-Request": "1"}
+
+
+def _control_app(tmp_path, allowed=True, password="correct horse"):
+    from quad_controller.auth import Auth, save_password
+    from quad_controller.control import Controller
+
+    link = _link()
+    pw = tmp_path / "pw"
+    if password:
+        save_password(pw, password)
+    auth = Auth(pw)
+    reason = "simulator" if allowed else "real aircraft: locked"
+    controller = Controller(link, allowed=allowed, reason=reason)
+    return create_app(link, controller=controller, auth=auth), link
+
+
+def test_commands_need_header_and_sign_in(tmp_path):
+    app, _link_ = _control_app(tmp_path)
+    with TestClient(app) as client:
+        doc = client.get("/api/session").json()
+        assert doc == {
+            "signed_in": False,
+            "password_set": True,
+            "login_enabled": True,
+            "control": doc["control"],
+        }
+        assert doc["control"]["allowed"] is True and "GUIDED" in doc["control"]["confirm_modes"]
+
+        # No custom header: refused, so another site can't post here.
+        assert client.post("/api/command", json={"action": "rtl"}).status_code == 403
+        assert client.post("/api/login", json={"password": "x"}).status_code == 403
+        # A different Origin is refused even with the header.
+        r = client.post(
+            "/api/command",
+            json={"action": "rtl"},
+            headers={**CSRF, "Origin": "https://evil.example"},
+        )
+        assert r.status_code == 403
+        # Not signed in.
+        assert client.post("/api/command", json={"action": "rtl"}, headers=CSRF).status_code == 401
+
+        r = client.post("/api/login", json={"password": "wrong password"}, headers=CSRF)
+        assert r.status_code == 401
+        r = client.post("/api/login", json={"password": "correct horse"}, headers=CSRF)
+        assert r.status_code == 200
+        cookie = r.headers["set-cookie"].lower()
+        assert "httponly" in cookie and "samesite=strict" in cookie
+        assert client.get("/api/session").json()["signed_in"] is True
+
+        # Signed in: bad input is a 400, a good command runs (no link here, so it says so).
+        r = client.post("/api/command", json={"action": "fly-away"}, headers=CSRF)
+        assert r.status_code == 400
+        r = client.post("/api/command", json={"action": "mode", "mode": "FLIP"}, headers=CSRF)
+        assert r.status_code == 400
+        r = client.post("/api/command", json={"action": "takeoff", "alt_m": 500}, headers=CSRF)
+        assert r.status_code == 400
+        r = client.post("/api/command", json={"action": "rtl"}, headers=CSRF)
+        assert r.status_code == 200 and r.json() == {
+            "ok": False,
+            "message": "No link to the autopilot.",
+            "steps": [],
+        }
+
+        assert client.post("/api/logout", headers=CSRF).status_code == 200
+        assert client.post("/api/command", json={"action": "rtl"}, headers=CSRF).status_code == 401
+
+
+def test_commands_locked_on_the_real_aircraft(tmp_path):
+    app, _ = _control_app(tmp_path, allowed=False)
+    with TestClient(app) as client:
+        assert client.get("/api/session").json()["control"]["allowed"] is False
+        client.post("/api/login", json={"password": "correct horse"}, headers=CSRF)
+        r = client.post("/api/command", json={"action": "arm"}, headers=CSRF)
+        assert r.status_code == 403 and "locked" in r.json()["error"]
+
+
+def test_no_password_set_explains_how(tmp_path):
+    app, _ = _control_app(tmp_path, password=None)
+    with TestClient(app) as client:
+        assert client.get("/api/session").json()["password_set"] is False
+        r = client.post("/api/login", json={"password": "anything"}, headers=CSRF)
+        assert r.status_code == 409 and "quadctl set-password" in r.json()["error"]
+
+
+def test_login_locks_out_after_repeated_failures(tmp_path):
+    from quad_controller.auth import Auth, save_password
+
+    now = [0.0]
+    save_password(tmp_path / "pw", "correct horse")
+    auth = Auth(tmp_path / "pw", max_failures=3, lockout_s=60, clock=lambda: now[0])
+    for _ in range(3):
+        assert auth.login("nope nope") is None
+    with pytest.raises(PermissionError):
+        auth.login("correct horse")
+    now[0] = 61
+    token = auth.login("correct horse")
+    assert auth.valid(token)
+    now[0] += auth.session_s + 1
+    assert not auth.valid(token)
+
+
+def test_password_file_is_a_private_hash(tmp_path):
+    from quad_controller.auth import save_password, verify_password
+
+    with pytest.raises(ValueError):
+        save_password(tmp_path / "pw", "short")
+    path = save_password(tmp_path / "pw", "correct horse")
+    text = path.read_text()
+    assert "correct horse" not in text and text.startswith("scrypt$")
+    assert verify_password("correct horse", text) and not verify_password("Correct horse", text)
+    if os.name != "nt":
+        assert path.stat().st_mode & 0o077 == 0
+
+
+def test_set_password_command(tmp_path, monkeypatch, capsys):
+    import io
+
+    from quad_controller.auth import verify_password
+
+    cfg = tmp_path / "cfg.yaml"
+    cfg.write_text(f"web:\n  password_file: {tmp_path / 'pw'}\n")
+    monkeypatch.setenv("QC_CONFIG", str(cfg))
+    monkeypatch.setattr("sys.stdin", io.StringIO("correct horse\n"))
+    assert main(["set-password", "--stdin"]) == 0
+    assert verify_password("correct horse", (tmp_path / "pw").read_text())
+
+
+def test_command_policy():
+    from quad_controller.config import load_config
+    from quad_controller.control import command_policy
+
+    assert command_policy(load_config(target="sitl", env={}))[0] is True
+    hw = load_config(target="hardware", connection="/dev/ttyACM0", env={})
+    allowed, reason = command_policy(hw)
+    assert allowed is False and "Phase 5" in reason
+    # SITL target but pointed at a serial port: still the real thing.
+    assert command_policy(load_config(target="sitl", connection="/dev/ttyACM0", env={}))[0] is False
+
+
+def test_controller_sends_commands_to_the_autopilot():
+    import asyncio
+
+    from quad_controller.commands import CommandSender
+    from quad_controller.control import Controller
+    from tests.fake_autopilot import mavlink
+
+    port = free_udp_port()
+
+    async def go():
+        with FakeAutopilot(port, ack=True) as fake:
+            link = MavLink(f"udpin:127.0.0.1:{port}", streams={"ATTITUDE": 10})
+            CommandSender(link, allow_flight_commands=True)
+            ctl = Controller(link, allowed=True, reason="simulator")
+            async with link:
+                assert await link.wait_connected(5)
+                out = await ctl.run("rtl")
+                assert out.ok and out.message == "Returning to launch."
+                out = await ctl.run("arm")
+                assert out.ok
+                out = await ctl.run("mode", mode="guided")
+                assert out.ok
+            assert mavlink.MAV_CMD_COMPONENT_ARM_DISARM in fake.commands
+            assert fake.commands.count(mavlink.MAV_CMD_DO_SET_MODE) == 2
+
+    asyncio.run(go())
 
 
 def _json_response(doc) -> httpx.Response:

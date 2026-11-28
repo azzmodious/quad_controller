@@ -98,6 +98,40 @@ canvas { display: block; width: 100%; }
 #msgs .sev-4 { color: var(--warn); }
 #msgs .empty { color: var(--dim); }
 .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+/* Control */
+.pill.sim { border-color: var(--info); color: #9fd2ff; }
+.btn.sm { padding: 3px 10px; font-size: 12px; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.warn { border-color: #6b4f0a; color: #ffd866; }
+.btn.bad { border-color: #6b1f1f; color: #ffb3ab; }
+#c_ctl .ctlstate { background: var(--panel2); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 13px; }
+#c_ctl .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+#c_ctl input[type=number], #c_ctl select { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 8px; font: inherit; }
+#c_ctl input[type=number] { width: 64px; }
+#c_ctl .note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+#ctlresult { margin-top: 8px; font-size: 13px; min-height: 1.4em; }
+#ctlresult.ok { color: var(--ok); } #ctlresult.bad { color: #ff8a80; }
+.slide { position: relative; height: 44px; border-radius: 22px; background: var(--panel2); border: 1px solid var(--line);
+  margin: 8px 0; user-select: none; touch-action: none; overflow: hidden; }
+.slide .lbl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-weight: 600; font-size: 13px; letter-spacing: .03em; pointer-events: none; padding-left: 40px; }
+.slide .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(63,167,255,.18); }
+.slide .knob { position: absolute; left: 3px; top: 3px; width: 36px; height: 36px; border-radius: 50%;
+  background: var(--info); color: #001428; display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: 700; cursor: grab; touch-action: none; }
+.slide .knob:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.slide.danger .knob { background: #ff8a4c; } .slide.danger .fill { background: rgba(255,138,76,.18); }
+.slide.disabled { opacity: .45; } .slide.disabled .knob { cursor: not-allowed; }
+.slide.anim .knob, .slide.anim .fill { transition: transform .2s, width .2s; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 18px; width: min(360px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h3 { margin: 0 0 10px; font-size: 16px; }
+dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 10px; font: inherit; margin: 6px 0 10px; }
+dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+#loginerr { color: #ff8a80; font-size: 13px; min-height: 1.2em; }
 footer { color: var(--dim); font-size: 12px; text-align: center; padding: 0 16px 20px; }
 @media (max-width: 980px) {
   /* One column: camera, then the instruments, then the rest. */
@@ -120,10 +154,11 @@ footer { color: var(--dim); font-size: 12px; text-align: center; padding: 0 16px
   <span class="pill" id="linkpill"><span class="dot"></span><span id="linktxt">CONNECTING</span></span>
   <span class="pill" id="modepill">MODE —</span>
   <span class="pill" id="armpill">DISARMED</span>
-  <span class="pill ro" title="This dashboard never sends commands to the aircraft">READ-ONLY</span>
+  <span class="pill ro" id="ctlpill" title="Whether this dashboard can send commands">READ-ONLY</span>
   <span class="spacer"></span>
   <span class="meta num" id="rtt" title="Round trip from this browser to the Pi">RTT —</span>
   <span class="meta num" id="clock">—</span>
+  <button class="btn sm" id="signbtn" hidden>Sign in</button>
   <div id="banner" role="status" aria-live="polite"></div>
 </header>
 
@@ -189,6 +224,29 @@ footer { color: var(--dim); font-size: 12px; text-align: center; padding: 0 16px
   </div>
 
   <div class="col">
+    <section class="card o1" id="c_ctl">
+      <h2>Control <span class="age" id="ctltarget"></span></h2>
+      <div id="ctl_locked" class="sub">Checking…</div>
+      <div id="ctl_signin" hidden>
+        <p class="sub" style="margin:0 0 8px">Sign in to send commands to the simulator.</p>
+        <button class="btn" id="ctlsignin">Sign in</button>
+      </div>
+      <div id="ctl_body" hidden>
+        <div class="ctlstate num" id="ctlstate">—</div>
+        <div class="row"><label for="talt">Take off to</label><input type="number" id="talt" min="1" max="50" step="1" value="10"><span class="sub">m</span></div>
+        <div class="slide danger" data-action="takeoff" id="s_takeoff"><div class="fill"></div><div class="lbl">Slide to take off</div><div class="knob" tabindex="0" role="slider" aria-label="Slide to take off" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">›</div></div>
+        <p class="note">Switches to GUIDED, arms and climbs. Your RC mode switch can always take over.</p>
+        <div class="row">
+          <button class="btn warn" data-action="rtl">Return to launch</button>
+          <button class="btn warn" data-action="land">Land</button>
+          <button class="btn" data-action="disarm">Disarm</button>
+        </div>
+        <div class="slide danger" data-action="arm" id="s_arm"><div class="fill"></div><div class="lbl">Slide to arm</div><div class="knob" tabindex="0" role="slider" aria-label="Slide to arm" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">›</div></div>
+        <div class="row"><label for="modesel">Mode</label><select id="modesel"></select><button class="btn" id="modebtn">Set mode</button></div>
+        <div class="slide danger" data-action="mode" id="s_mode" hidden><div class="fill"></div><div class="lbl" id="s_mode_lbl">Slide to switch</div><div class="knob" tabindex="0" role="slider" aria-label="Slide to switch mode" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">›</div></div>
+        <div id="ctlresult" role="status" aria-live="polite"></div>
+      </div>
+    </section>
     <section class="card o2" id="c_att">
       <h2>Attitude <span class="age" id="a_att"></span></h2>
       <canvas id="horizon"></canvas>
@@ -229,6 +287,16 @@ footer { color: var(--dim); font-size: 12px; text-align: center; padding: 0 16px
   </div>
 </main>
 <footer id="foot">quad_controller</footer>
+
+<dialog id="login">
+  <form method="dialog" id="loginform">
+    <h3>Sign in to control</h3>
+    <label class="sub" for="pw">Dashboard password</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <div id="loginerr"></div>
+    <div class="row"><button type="button" class="btn" id="logincancel">Cancel</button><button class="btn" id="loginok" value="ok">Sign in</button></div>
+  </form>
+</dialog>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -337,7 +405,8 @@ function update(m) {
   e.textContent = s.ekf.age_s === null ? '—' : (d.ekf_position_ok ? 'position ok' : d.ekf_attitude_ok ? 'attitude only' : 'not ready');
   e.className = s.ekf.age_s === null ? '' : d.ekf_position_ok ? 'ok' : d.ekf_attitude_ok ? 'warn' : 'bad';
   $('target').textContent = m.info.target || '—';
-  $('foot').textContent = `quad_controller ${m.info.version || ''} · ${m.info.connection || ''} · read-only`;
+  $('foot').textContent = `quad_controller ${m.info.version || ''} · ${m.info.connection || ''}` + (m.info.read_only ? ' · read-only' : '');
+  updateControl(m);
   // RC and messages
   updateRc(s.rc, st);
   updateMsgs(s.messages);
@@ -475,11 +544,11 @@ async function camCheck() {
   }
 }
 function camStart() {
-  cam.live = true; $('camoff').style.display = 'none';
+  cam.live = true; $('camoff').style.display = 'none'; $('camimg').style.visibility = '';
   $('camimg').src = 'camera/stream.mjpg?t=' + Date.now();
 }
 function camStop(text, hint = false) {
-  cam.live = false; const img = $('camimg'); img.removeAttribute('src');
+  cam.live = false; const img = $('camimg'); img.removeAttribute('src'); img.style.visibility = 'hidden';
   const off = $('camoff'); off.style.display = 'flex'; off.firstElementChild.textContent = text;
   off.lastElementChild.style.display = hint ? '' : 'none';
 }
@@ -495,6 +564,106 @@ $('hudtoggle').addEventListener('click', e => {
 // Stop the stream while the tab is hidden, so the camera can switch itself off.
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (cam.live) camStop('Video paused while the tab is hidden'); } else camCheck(); });
 
+// ---------- Sign-in and commands ----------
+let sess = null;
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify(body || {}) });
+  let doc = {}; try { doc = await r.json(); } catch (e) { /* empty */ }
+  return { status: r.status, doc };
+}
+async function loadSession() {
+  try { sess = await (await fetch('api/session', { cache: 'no-store' })).json(); } catch (e) { return; }
+  renderSession();
+}
+function renderSession() {
+  const c = sess.control, pill = $('ctlpill'), sb = $('signbtn');
+  $('ctltarget').textContent = c.allowed ? 'simulator' : '';
+  if (!c.allowed) { pill.textContent = 'READ-ONLY'; pill.className = 'pill ro'; }
+  else if (sess.signed_in) { pill.textContent = 'SIM CONTROL'; pill.className = 'pill sim'; }
+  else { pill.textContent = 'SIM · SIGNED OUT'; pill.className = 'pill ro'; }
+  sb.hidden = !c.allowed || !sess.login_enabled; sb.textContent = sess.signed_in ? 'Sign out' : 'Sign in';
+  $('ctl_locked').hidden = c.allowed;
+  $('ctl_locked').textContent = c.allowed ? '' : 'Locked: ' + c.reason + '.';
+  $('ctl_signin').hidden = !c.allowed || sess.signed_in;
+  $('ctl_body').hidden = !c.allowed || !sess.signed_in;
+  const sel = $('modesel');
+  if (c.modes && !sel.options.length) sel.innerHTML = c.modes.map(x => `<option>${x}</option>`).join('');
+  modeChanged();
+}
+function openLogin() {
+  if (sess && !sess.password_set) { result('No dashboard password yet. On the Pi run: quadctl set-password', false); $('ctl_signin').querySelector('p').textContent = 'No password set yet. On the Pi run: quadctl set-password'; return; }
+  $('loginerr').textContent = ''; $('pw').value = ''; $('login').showModal(); $('pw').focus();
+}
+$('signbtn').addEventListener('click', async () => {
+  if (sess && sess.signed_in) { await api('api/logout'); await loadSession(); } else openLogin();
+});
+$('ctlsignin').addEventListener('click', openLogin);
+$('logincancel').addEventListener('click', () => $('login').close());
+$('loginform').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  $('loginok').disabled = true;
+  const { status, doc } = await api('api/login', { password: $('pw').value });
+  $('loginok').disabled = false;
+  if (status === 200) { $('login').close(); await loadSession(); result('Signed in.', true); }
+  else $('loginerr').textContent = doc.error || ('Sign-in failed (' + status + ')');
+});
+
+let busy = false;
+function result(text, ok) { const el = $('ctlresult'); el.textContent = text; el.className = ok === undefined ? '' : ok ? 'ok' : 'bad'; }
+async function command(action, extra) {
+  if (busy) return; busy = true; setBusy(true);
+  result('Sending ' + action + '…');
+  try {
+    const { status, doc } = await api('api/command', { action, ...(extra || {}) });
+    if (status === 401) { await loadSession(); result('Signed out. Sign in again.', false); return; }
+    if (status !== 200) { result(doc.error || ('Failed (' + status + ')'), false); return; }
+    result(doc.message, doc.ok);
+  } catch (e) { result('Could not reach the Pi: ' + e.message, false); }
+  finally { busy = false; setBusy(false); }
+}
+function setBusy(on) { document.querySelectorAll('#c_ctl button, #c_ctl select, #c_ctl input').forEach(el => { el.disabled = on; }); document.querySelectorAll('.slide').forEach(sl => sl.classList.toggle('disabled', on)); }
+document.querySelectorAll('#c_ctl button[data-action]').forEach(b => b.addEventListener('click', () => command(b.dataset.action)));
+$('modebtn').addEventListener('click', () => command('mode', { mode: $('modesel').value }));
+$('modesel').addEventListener('change', modeChanged);
+function modeChanged() {
+  const m = $('modesel').value, conf = sess && sess.control.confirm_modes && sess.control.confirm_modes.includes(m);
+  $('s_mode').hidden = !conf; $('modebtn').hidden = conf; $('s_mode_lbl').textContent = 'Slide to switch to ' + m;
+}
+function fire(action) {
+  if (action === 'takeoff') {
+    const alt = +$('talt').value;
+    const [lo, hi] = (sess && sess.control.takeoff_range_m) || [1, 50];
+    if (!(alt >= lo && alt <= hi)) { result(`Take-off height must be ${lo} to ${hi} m.`, false); return; }
+    command('takeoff', { alt_m: alt });
+  } else if (action === 'mode') command('mode', { mode: $('modesel').value });
+  else command(action);
+}
+// Slide-to-confirm: drag the knob to the far end. Arrow keys work too.
+document.querySelectorAll('.slide').forEach(sl => {
+  const knob = sl.querySelector('.knob'), fill = sl.querySelector('.fill');
+  let x0 = null, pos = 0;
+  const max = () => sl.clientWidth - knob.offsetWidth - 6;
+  const set = (p, anim) => { pos = Math.max(0, Math.min(max(), p)); sl.classList.toggle('anim', !!anim);
+    knob.style.transform = `translateX(${pos}px)`; fill.style.width = (pos + knob.offsetWidth / 2) + 'px';
+    knob.setAttribute('aria-valuenow', Math.round(100 * pos / max())); };
+  const done = () => { const hit = pos >= max() * 0.92; set(0, true); if (hit && !sl.classList.contains('disabled')) fire(sl.dataset.action); };
+  knob.addEventListener('pointerdown', e => { if (sl.classList.contains('disabled')) return; x0 = e.clientX - pos; knob.setPointerCapture(e.pointerId); });
+  knob.addEventListener('pointermove', e => { if (x0 !== null) set(e.clientX - x0); });
+  knob.addEventListener('pointerup', () => { if (x0 !== null) { x0 = null; done(); } });
+  knob.addEventListener('pointercancel', () => { x0 = null; set(0, true); });
+  knob.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); set(pos + max() / 4, true); if (pos >= max() * 0.92) done(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'Escape') { e.preventDefault(); set(0, true); }
+  });
+});
+function updateControl(m) {
+  if (!sess || $('ctl_body').hidden) return;
+  const s = m.state, hb = s.heartbeat;
+  $('ctlstate').textContent = `${hb.mode} · ${hb.armed ? 'ARMED' : 'disarmed'} · ${fmt(s.position.alt_rel_m, 1, ' m')} · GPS ${m.derived.gps_fix}` + (m.link.status === 'up' ? '' : ` · link ${m.link.status}`);
+  $('s_arm').hidden = hb.armed;
+}
+
+loadSession();
 connect(); camCheck(); requestAnimationFrame(frame);
 </script>
 </body>

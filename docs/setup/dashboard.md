@@ -1,4 +1,4 @@
-# Web dashboard (Phase 2, read-only)
+# Web dashboard (Phase 2)
 
 The `quad-controller` service (`quadctl run`) serves a browser dashboard on
 `127.0.0.1:8000`, which the Cloudflare tunnel publishes as
@@ -11,9 +11,50 @@ The `quad-controller` service (`quadctl run`) serves a browser dashboard on
 - altitude, climb, ground speed, throttle, EKF health, RC channels and the autopilot's messages
 - the round-trip time from your browser to the Pi (RTT)
 
-It is read-only: there is no button or route that sends anything to the
-Pixhawk. Arming and mode changes come in a later step, behind a login and a
-confirm step (see docs/PLAN.md, Phase 2 tasks 2 to 5).
+Watching needs no login. Sending commands needs the dashboard password, and
+commands only work against the simulator until Phase 5 passes (see below).
+
+## Commands (simulator only for now)
+
+The **Control** card can take off, return to launch (RTL), land, disarm, arm
+and change mode. Everything goes through ArduPilot flight modes, so the RC
+transmitter's mode switch can always take over.
+
+- **Take off** switches to GUIDED, arms and climbs to the height you set. It
+  needs a slide-to-confirm, like **arm** and switching to **GUIDED**.
+- **Return to launch**, **Land** and **Disarm** are single taps: they make the
+  aircraft safer. ArduCopter refuses to disarm in the air.
+- If the autopilot refuses (for example a pre-arm check), the card shows its
+  reason, e.g. "Autopilot says: PreArm: GPS not healthy".
+
+Safety gate: commands are allowed when the service talks to SITL over the
+network. On the real aircraft the card says **Locked** and the server refuses
+every command, unless `safety.allow_real_aircraft_arming` is true. Leave that
+false until Phase 5 (failsafes) passes.
+
+### Set the password (once)
+
+```bash
+~/quad_controller/.venv/bin/quadctl set-password
+```
+
+It stores an scrypt hash in `~/.config/quad_controller/dashboard_password`
+(only your user can read it). Then **Sign in** on the page. A session lasts
+12 hours; restarting the service signs everyone out. Five wrong passwords
+lock sign-in for a minute. Cloudflare Access still guards the whole page first.
+
+### Fly the simulator from the dashboard, on the Pi
+
+```bash
+~/quad_controller/scripts/sim.sh --build    # once, 15-30 minutes
+~/quad_controller/scripts/sim.sh            # Ctrl+C switches back to the real quad
+```
+
+`sim.sh` stops the real quad's service, starts ArduCopter SITL over ArduPilot's
+test field in Australia, and serves the same dashboard on it. Sign in, slide
+to take off, watch it climb on the map and horizon, then press Return to
+launch. Ctrl+C (or closing the SSH tab) stops the simulator and starts the
+real quad's service again.
 
 ## How it fits together
 
