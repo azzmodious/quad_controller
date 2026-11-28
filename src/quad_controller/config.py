@@ -95,6 +95,8 @@ class WebConfig:
     port: int = 8000
     rate_hz: float = 10.0  # telemetry pushes per second to each browser
     camera_url: str = "http://127.0.0.1:8001"  # the camera service; "" turns the panel off
+    # scrypt hash written by `quadctl set-password`; signing in unlocks commands.
+    password_file: str = "~/.config/quad_controller/dashboard_password"
 
 
 @dataclass(frozen=True)

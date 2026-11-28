@@ -8,6 +8,7 @@ quadctl check            exit 0 if an autopilot heartbeat arrives in time, else 
 quadctl firmware-info    print board, firmware version and boot banner
 quadctl logs             view the JSON-lines log
 quadctl config           print the resolved configuration
+quadctl set-password     set the dashboard password (needed for commands)
 """
 
 from __future__ import annotations
@@ -80,6 +81,9 @@ def _build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dir", help="log directory (default: from config)")
 
     sub.add_parser("config", parents=[common], help="print resolved configuration")
+
+    p = sub.add_parser("set-password", parents=[common], help="set the dashboard password")
+    p.add_argument("--stdin", action="store_true", help="read the password from stdin")
     return parser
 
 
@@ -207,15 +211,24 @@ def _start_web(cfg: Config, args, link):
 
     host = args.web_host or cfg.web.host
     port = args.web_port or cfg.web.port
+    from quad_controller.auth import Auth
+    from quad_controller.control import Controller, command_policy
+
+    allowed, reason = command_policy(cfg)
+    link.commands.allow_flight_commands = allowed
     app = create_app(
         link,
         info={"target": cfg.target.name, "connection": cfg.target.connection},
         rate_hz=cfg.web.rate_hz,
         camera_url=cfg.web.camera_url or None,
+        controller=Controller(link, allowed=allowed, reason=reason),
+        auth=Auth(cfg.web.password_file),
     )
     server = WebServer(app, host, port)
     server.start()
-    log_event(log, logging.INFO, "dashboard", url=f"http://{host}:{port}/")
+    log_event(
+        log, logging.INFO, "dashboard", url=f"http://{host}:{port}/", commands=allowed, why=reason
+    )
     return server
 
 
@@ -459,6 +472,27 @@ def cmd_config(cfg: Config, _args) -> int:
     return 0
 
 
+def cmd_set_password(cfg: Config, args) -> int:
+    import getpass
+
+    from quad_controller.auth import save_password
+
+    if args.stdin:
+        password = sys.stdin.readline().rstrip("\n")
+    else:
+        password = getpass.getpass("New dashboard password: ")
+        if getpass.getpass("Again: ") != password:
+            print("error: the two passwords differ", file=sys.stderr)
+            return 1
+    try:
+        path = save_password(cfg.web.password_file, password)
+    except (ValueError, OSError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Saved to {path}. Signed-in browsers stay signed in until the service restarts.")
+    return 0
+
+
 COMMANDS = {
     "run": cmd_run,
     "telemetry": cmd_telemetry,
@@ -468,6 +502,7 @@ COMMANDS = {
     "firmware-info": cmd_firmware_info,
     "logs": cmd_logs,
     "config": cmd_config,
+    "set-password": cmd_set_password,
 }
 
 
@@ -478,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return 2
-    if args.command not in ("logs", "config"):
+    if args.command not in ("logs", "config", "set-password"):
         # Full-screen views keep log lines off the console; the file still gets them.
         quiet = args.command in ("telemetry", "replay")
         setup_logging(cfg.logging, console=cfg.logging.console and not quiet)

@@ -2,7 +2,7 @@
 
 Raspberry Pi 5 companion-computer software for an ArduPilot Pixhawk 2.4.8 quadcopter. The Pixhawk flies the aircraft; the Pi handles telemetry, the dashboard, video, calibration, peripherals and missions. See [docs/PLAN.md](docs/PLAN.md) for the phased plan.
 
-**Status: Phase 2 started: a read-only web dashboard with the live camera** ([docs/setup/dashboard.md](docs/setup/dashboard.md)). Phase 1 (link and telemetry): `quadctl` keeps a MAVLink link to the Pixhawk or SITL alive (our heartbeat, stream requests, reconnects, a watchdog), keeps a typed vehicle state, and shows it live in the terminal. Against real hardware it never arms or changes modes; flight commands are only allowed against SITL.
+**Status: Phase 2: a web dashboard with the live camera, and sign-in plus slide-to-confirm commands that work against the simulator** ([docs/setup/dashboard.md](docs/setup/dashboard.md)). Phase 1 (link and telemetry): `quadctl` keeps a MAVLink link to the Pixhawk or SITL alive (our heartbeat, stream requests, reconnects, a watchdog), keeps a typed vehicle state, and shows it live in the terminal. Against real hardware it never arms or changes modes; flight commands are only allowed against SITL.
 
 ## Quick start (SITL, Linux or WSL2)
 
@@ -25,6 +25,7 @@ quadctl telemetry --target sitl     # live view; Ctrl+C to quit
 | `quadctl firmware-info` | ArduCopter version, board and boot banner |
 | `quadctl logs [-f] [--level WARNING] [--grep text]` | Read the JSON-lines log |
 | `quadctl config` | Print the resolved config |
+| `quadctl set-password` | Set the dashboard password (needed for commands) |
 
 Every command takes `--target sitl|hardware`, `--connection <mavlink url>` and `--config <file>`. Defaults are in [config/default.yaml](config/default.yaml); put your changes in `config/local.yaml` (git-ignored).
 
@@ -38,11 +39,12 @@ src/quad_controller/   Python package
   commands.py          COMMAND_LONG with retries and ACKs, flight-command guard
   recorder.py          10 Hz telemetry recorder and replay
   tui.py               terminal telemetry view
-  web.py, static/      web dashboard (read-only) and camera proxy
+  web.py, static/      web dashboard and camera proxy
+  auth.py, control.py  dashboard sign-in, and commands with the simulator-only gate
   camera.py            Pi Camera MJPEG service on :8001
   cli.py, config.py, logging_setup.py, mavlink.py
 config/                default.yaml
-scripts/               sitl.sh, install_service.sh, deploy.sh, cloudflare_tunnel.sh
+scripts/               sitl.sh, sim.sh, install_service.sh, deploy.sh, cloudflare_tunnel.sh
 deploy/                systemd unit, cloudflared config template, Pixhawk param file
 docs/hardware/         wiring, Pixhawk params, firmware record
 docs/setup/            Pi setup checklist, SITL, remote access
