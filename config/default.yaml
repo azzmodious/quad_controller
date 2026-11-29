@@ -72,3 +72,14 @@ safety:
   # Phase 0 code never arms or sends mode changes. This flag exists now so that
   # later phases have one place to check. Leave false until Phase 5 passes.
   allow_real_aircraft_arming: false
+  # Phase 4 motor setup wizard (/motors) on the real aircraft. It never arms for
+  # flight, but it does spin motors, so it is off until you turn it on in local.yaml for bench
+  # work with the props off. It always works against SITL.
+  allow_motor_test: false
+
+motors:
+  # Limits for the motor setup wizard. The page cannot ask for more than these.
+  max_test_pct: 20      # highest test throttle, percent of MOT_PWM_MIN..MAX
+  max_test_s: 3         # longest single spin; the Pixhawk stops the motor itself after this
+  default_test_pct: 7   # used until the wizard measures where your motors start
+  profile_file: "~/.local/state/quad_controller/motor_setup.json"  # per-drone notes

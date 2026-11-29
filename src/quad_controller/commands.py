@@ -119,12 +119,15 @@ class CommandSender:
         retries: int = 3,
         timeout_s: float = 1.0,
         in_progress_timeout_s: float = 10.0,
+        permit: bool = False,
     ) -> CommandResult:
         """Send ``command`` and wait for its ACK, resending up to ``retries`` times.
 
         Raises :class:`CommandBlocked` for flight commands unless allowed.
+        ``permit=True`` is for callers with their own, narrower gate (the motor
+        setup tool checks props-off, disarmed and its own config flag).
         """
-        if command in FLIGHT_COMMANDS and not self.allow_flight_commands:
+        if command in FLIGHT_COMMANDS and not (self.allow_flight_commands or permit):
             log_event(log, logging.WARNING, "command_blocked", command=command_name(command))
             raise CommandBlocked(
                 f"{command_name(command)} is a flight command; not allowed on this target"

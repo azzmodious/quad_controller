@@ -56,6 +56,17 @@ class FakeAutopilot:
         )
         self.rate_hz = rate_hz
         self.commands: list[int] = []
+        self.command_params: list[tuple[int, tuple[float, ...]]] = []
+        self.params: dict[str, float] = {
+            "FRAME_CLASS": 1,
+            "FRAME_TYPE": 1,
+            "MOT_SPIN_ARM": 0.1,
+            "MOT_SPIN_MIN": 0.15,
+            "MOT_PWM_TYPE": 0,
+            "ESC_CALIBRATION": 0,
+            "BRD_SAFETYENABLE": 1,
+            **{f"SERVO{i}_FUNCTION": (32 + i if i <= 4 else 0) for i in range(1, 9)},
+        }
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -111,10 +122,35 @@ class FakeAutopilot:
                     self.data_streams.append(msg.req_stream_id)
                 elif kind == "HEARTBEAT":
                     self.gcs_heartbeats += 1
+                elif kind == "PARAM_REQUEST_READ":
+                    self._send_param(msg.param_id)
+                elif kind == "PARAM_SET":
+                    name = msg.param_id
+                    if name in self.params:
+                        self.params[name] = float(msg.param_value)
+                    self._send_param(name)
             time.sleep(1.0 / self.rate_hz)
+
+    def _send_param(self, name: str) -> None:
+        if name not in self.params:
+            return  # ArduPilot stays quiet about unknown names
+        names = sorted(self.params)
+        self.conn.mav.param_value_send(
+            name.encode(),
+            self.params[name],
+            mavlink.MAV_PARAM_TYPE_REAL32,
+            len(names),
+            names.index(name),
+        )
 
     def _on_command(self, msg) -> None:
         self.commands.append(msg.command)
+        self.command_params.append(
+            (
+                msg.command,
+                (msg.param1, msg.param2, msg.param3, msg.param4, msg.param5, msg.param6),
+            )
+        )
         self.confirmations.append((msg.command, msg.confirmation))
         mav = self.conn.mav
         if self.ack:

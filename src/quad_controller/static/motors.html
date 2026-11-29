@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drone01 motor setup</title>
+<style>
+:root { --bg:#0b0f14; --panel:#131a22; --panel2:#18212b; --line:#243140; --text:#e6edf3; --muted:#8b9bab; --dim:#5b6b7b;
+  --ok:#2ecc71; --warn:#f1c40f; --bad:#e74c3c; --info:#3fa7ff; --radius:12px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+a { color: var(--info); }
+header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px;
+  background: rgba(11,15,20,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; letter-spacing: .04em; }
+header h1 a { color: inherit; text-decoration: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px;
+  letter-spacing: .04em; background: var(--panel2); border: 1px solid var(--line); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.pill.up { border-color: var(--ok); } .pill.up .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.pill.degraded { border-color: var(--warn); } .pill.degraded .dot { background: var(--warn); }
+.pill.lost { border-color: var(--bad); background: #3a1515; } .pill.lost .dot { background: var(--bad); }
+.pill.armed { background: var(--bad); border-color: var(--bad); color: #fff; }
+.pill.tool { border-color: var(--info); color: #bfe0ff; }
+.spacer { flex: 1; } .meta { color: var(--muted); font-size: 12px; }
+main { max-width: 1240px; margin: 0 auto; padding: 16px 16px 96px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.steps { display: grid; gap: 4px; align-content: start; }
+.steps h2, .card h2 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.step { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 9px; color: var(--muted); border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.step:disabled { cursor: default; }
+.step .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1.5px solid var(--dim); flex: none; }
+.step.done { color: var(--text); } .step.done .n { background: var(--ok); border-color: var(--ok); color: #06210f; }
+.step.skipped .n { background: var(--panel2); border-color: var(--dim); color: var(--muted); }
+.step.now { background: #14324f; color: #fff; } .step.now .n { border-color: var(--info); color: var(--info); background: none; }
+.step small { display: block; color: var(--dim); font-size: 11px; } .step.now small { color: #9cc9f5; }
+.mini { display: none; gap: 6px; align-items: center; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.mini i { height: 4px; flex: 1; border-radius: 2px; background: var(--line); } .mini i.d { background: var(--ok); } .mini i.n { background: var(--info); }
+.stage { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.quad { background: radial-gradient(circle at 50% 50%, #17222e, #0f151c 70%); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+.quad svg { width: 100%; display: block; }
+.quad g.tap { cursor: pointer; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; color: var(--muted); font-size: 12px; padding: 4px 0 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.q h3 { margin: 0 0 4px; font-size: 22px; line-height: 1.25; }
+.q p { margin: 0 0 14px; color: var(--muted); } .q p b { color: var(--text); }
+.btn { appearance: none; display: inline-block; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 14px;
+  border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--info); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--info); border-color: var(--info); color: #04121f; font-weight: 700; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.big-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+.bb { appearance: none; border: 1px solid var(--line); background: var(--panel2); border-radius: 12px; padding: 14px 10px; text-align: center;
+  color: var(--text); font: inherit; font-weight: 600; cursor: pointer; width: 100%; }
+.bb:hover:not(:disabled) { border-color: var(--info); } .bb:disabled { opacity: .45; cursor: not-allowed; }
+.bb svg { display: block; margin: 0 auto 6px; }
+.bb.go { border-color: var(--info); background: #14324f; font-size: 17px; padding: 16px; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px;
+  background: var(--panel2); cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--ok); flex: none; }
+.check b { display: block; } .check span { color: var(--muted); font-size: 12px; }
+.auto { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 13px; }
+.auto .s { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+.auto .s.ok { background: var(--ok); } .auto .s.no { background: var(--warn); } .auto .s.info { background: var(--info); }
+.auto .v { color: var(--muted); text-align: right; }
+.slide { position: relative; height: 52px; border-radius: 999px; background: #1b2a1f; border: 1px solid #2c5a3a; margin-top: 14px;
+  user-select: none; touch-action: none; overflow: hidden; }
+.slide .lbl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #9fe3b9; font-weight: 600;
+  pointer-events: none; padding-left: 40px; }
+.slide .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: rgba(46,204,113,.18); }
+.slide .knob { position: absolute; left: 4px; top: 4px; width: 44px; height: 44px; border-radius: 50%; background: var(--ok); display: grid;
+  place-items: center; color: #06210f; font-weight: 900; font-size: 20px; cursor: grab; touch-action: none; }
+.slide.anim .knob, .slide.anim .fill { transition: transform .2s, width .2s; }
+.slide.locked { background: #1a1f26; border-color: var(--line); } .slide.locked .lbl { color: var(--dim); }
+.slide.locked .knob { background: #2a3542; color: var(--dim); cursor: not-allowed; }
+.spin { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: #0f2a44; border: 1px solid #1f5c93; margin-bottom: 14px; }
+.ring { width: 46px; height: 46px; flex: none; }
+.spin b { font-size: 16px; } .spin .sub { color: #9cc9f5; font-size: 12px; }
+.fix { border: 1px solid #6b1f1f; background: #2a1212; border-radius: 12px; padding: 14px; margin-top: 4px; }
+.fix h4 { margin: 0 0 6px; color: #ffb3ab; font-size: 15px; } .fix p { color: #e8c6c2; margin: 0 0 10px; font-size: 13px; }
+.opt { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 10px; border: 1px solid #4a2626; border-radius: 10px; margin-bottom: 8px; background: #1d1010; }
+.opt .tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #3fa7ff22; color: #9cc9f5; height: max-content; }
+.opt .tag.w { background: #ffffff14; color: #c9d6e2; }
+.opt b { display: block; } .opt span { color: #d0b3af; font-size: 12px; }
+.diff { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: #0d1319; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 8px 0 0; color: #c9d6e2; }
+.diff .a { color: var(--ok); } .diff .r { color: #ff8f84; }
+.note { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--muted); margin-top: 12px; }
+.note b { color: var(--text); }
+.note.good { border-color: #2c5a3a; background: #12241a; color: #b7e6c8; } .note.good b { color: #d7f5e2; }
+.note.warn { border-color: #6b4f0a; background: #2a2205; color: #ffe39a; } .note.warn b { color: #fff1c7; }
+.note.bad { border-color: #6b1f1f; background: #2a1212; color: #ffb3ab; }
+.results { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px 14px; align-items: center; font-size: 13px; }
+.results .h { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.okt { color: var(--ok); font-weight: 700; } .fixt { color: var(--warn); font-weight: 700; } .badt { color: #ff8f84; font-weight: 700; } .dimt { color: var(--dim); }
+.timeline { display: grid; gap: 0; padding: 8px 6px; }
+.tl { display: grid; grid-template-columns: 34px 1fr; gap: 12px; position: relative; padding-bottom: 18px; }
+.tl:not(:last-child)::before { content: ''; position: absolute; left: 16px; top: 34px; bottom: 0; width: 3px; background: #2c3a4a; }
+.tl.done:not(:last-child)::before { background: var(--ok); }
+.tl .dotn { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; border: 2px solid #3a4a5c; color: var(--muted); background: #1d2833; }
+.tl.done .dotn { background: var(--ok); border-color: var(--ok); color: #06210f; }
+.tl.now .dotn { background: var(--info); border-color: var(--info); color: #06121c; box-shadow: 0 0 18px rgba(63,167,255,.6); }
+.tl b { display: block; font-size: 15px; } .tl span { color: var(--dim); font-size: 12px; }
+.tl.now span { color: #9cc9f5; } .tl.todo b { color: var(--muted); }
+.radio { display: grid; gap: 8px; margin: 8px 0; }
+.range { width: 100%; accent-color: var(--info); }
+#msg { margin-top: 12px; font-size: 13px; min-height: 1.4em; } #msg.ok { color: var(--ok); } #msg.bad { color: #ff8a80; }
+.lockbar { grid-column: 1 / -1; }
+.stop { position: fixed; right: 20px; bottom: 20px; z-index: 20; appearance: none; border: 0; background: var(--bad); color: #fff; font: inherit; font-weight: 800;
+  letter-spacing: .06em; border-radius: 999px; padding: 14px 26px; box-shadow: 0 8px 30px rgba(231,76,60,.45); display: flex; gap: 10px; align-items: center;
+  font-size: 15px; cursor: pointer; }
+.stop .sq { width: 14px; height: 14px; background: #fff; border-radius: 2px; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: min(360px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h3 { margin: 0 0 10px; font-size: 16px; }
+dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin: 6px 0 10px; }
+dialog .row { justify-content: flex-end; }
+#loginerr { color: #ff8a80; font-size: 13px; min-height: 1.2em; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; padding: 12px 12px 96px; }
+  .stage { grid-template-columns: 1fr; }
+  .steps { display: none; } .mini { display: flex; }
+  .stop { left: 12px; right: 12px; bottom: 12px; justify-content: center; }
+  header .meta { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./">drone01</a></h1>
+  <span class="pill" id="linkpill"><span class="dot"></span><span id="linktxt">CONNECTING</span></span>
+  <span class="pill" id="armpill">DISARMED</span>
+  <span class="pill tool">MOTOR SETUP</span>
+  <span class="spacer"></span>
+  <span class="meta num" id="meta"></span>
+  <a class="btn sm" href="./">Dashboard</a>
+  <button class="btn sm" id="signbtn" hidden>Sign in</button>
+</header>
+<main>
+  <nav class="card steps" id="steps" aria-label="Steps"></nav>
+  <section>
+    <div class="mini" id="mini"></div>
+    <div class="note warn" id="lock" hidden></div>
+    <div class="card"><div class="stage">
+      <div class="quad" id="left"></div>
+      <div class="q"><div id="panel"></div><div id="msg" role="status" aria-live="polite"></div></div>
+    </div></div>
+  </section>
+</main>
+<button class="stop" id="stop" title="Stops any motor test now (Esc key works too)"><span class="sq"></span>STOP ALL MOTORS</button>
+
+<dialog id="login">
+  <form method="dialog" id="loginform">
+    <h3>Sign in to spin motors</h3>
+    <label class="meta" for="pw">Dashboard password</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <div id="loginerr"></div>
+    <div class="row"><button type="button" class="btn" id="logincancel">Cancel</button><button class="btn primary" id="loginok" value="ok">Sign in</button></div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const STEPS = [
+  ['Frame', 'What the Pixhawk thinks it is'],
+  ['Safety check', 'Props off, at the aircraft'],
+  ['ESC calibration', 'Skip if already done'],
+  ['Test speed', 'Lowest reliable spin'],
+  ['Motor order', 'Which motor spins?'],
+  ['Spin direction', 'Clockwise or not?'],
+  ['Review', 'What changed'],
+];
+const COL = { pending: '#5b6b7b', active: '#3fa7ff', ok: '#2ecc71', bad: '#e74c3c', ask: '#f1c40f' };
+
+const S = {
+  step: 0, maxStep: 0, skipped: {}, info: null, live: null, sess: null,
+  ack: { props: false, here: false, tape: false },
+  esc: { phase: 'intro', usb: true, downSeen: false, startedAt: 0 },
+  speed: { starts: {}, ramp: null, pct: 7, touched: false },
+  order: { i: 0, status: {}, mismatch: null, none: false },
+  dir: { i: 0, status: {}, wrong: null },
+  spin: null, // { letter, pct, until, seconds }
+  testUntil: 0, // a motor test may still be running until then (the Pixhawk reports armed)
+};
+
+// ---------- server ----------
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify(body || {}) });
+  let doc = {}; try { doc = await r.json(); } catch (e) { /* empty */ }
+  return { status: r.status, doc };
+}
+async function act(action, extra) {
+  let res;
+  try { res = await api('api/motors', { action, frame: S.info && S.info.frame, ...(extra || {}) }); }
+  catch (e) { say('Could not reach the Pi: ' + e.message, false); return { ok: false }; }
+  const { status, doc } = res;
+  if (status === 401) { say('Sign in first.', false); await loadSession(); openLogin(); return { ok: false }; }
+  if (status !== 200) { say(doc.error || ('Failed (' + status + ')'), false); return { ok: false, ...doc }; }
+  if (doc.checks && S.info) S.info.checks = doc.checks;
+  if (!doc.ok) say(doc.message, false);
+  return doc;
+}
+async function loadInfo() {
+  try { S.info = await (await fetch('api/motors', { cache: 'no-store' })).json(); } catch (e) { return; }
+  if (S.info.profile && S.info.profile.test_pct && !S.speed.touched) S.speed.pct = S.info.profile.test_pct;
+  else if (S.info.test_pct && !S.speed.touched) S.speed.pct = S.info.test_pct;
+  if (S.info.connected && S.esc.phase === 'intro') S.esc.usb = !!S.info.pixhawk_on_usb;
+  render();
+}
+async function loadSession() {
+  try { S.sess = await (await fetch('api/session', { cache: 'no-store' })).json(); } catch (e) { return; }
+  const sb = $('signbtn'); sb.hidden = !S.sess.login_enabled; sb.textContent = S.sess.signed_in ? 'Sign out' : 'Sign in';
+}
+function say(text, ok) { const el = $('msg'); el.textContent = text || ''; el.className = ok === undefined ? '' : ok ? 'ok' : 'bad'; }
+
+// ---------- live telemetry ----------
+let ws = null, retry = 500;
+function connect() {
+  const url = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws';
+  ws = new WebSocket(url);
+  ws.onopen = () => { retry = 500; };
+  ws.onmessage = ev => { const m = JSON.parse(ev.data); if (!('pong' in m)) live(m); };
+  ws.onclose = () => { setTimeout(connect, retry); retry = Math.min(retry * 2, 8000); live(null); };
+  ws.onerror = () => ws.close();
+}
+function isArmed() { return !!(S.live && S.live.state.heartbeat.armed) && !(S.spin || S.speed.ramp || performance.now() < S.testUntil); }
+function linkUp() { return !!(S.live && ['up', 'degraded'].includes(S.live.link.status)); }
+function volts() { return S.live ? S.live.state.battery.voltage_v : null; }
+function battOk() { const v = volts(); return v !== null && v !== undefined && v >= 6; }
+function live(m) {
+  const wasUp = linkUp(); S.live = m;
+  const st = m ? m.link.status : 'lost', lp = $('linkpill');
+  lp.className = 'pill ' + (st === 'up' ? 'up' : st === 'degraded' ? 'degraded' : st === 'lost' ? 'lost' : '');
+  $('linktxt').textContent = m ? 'LINK ' + st.toUpperCase() : 'NO DASHBOARD';
+  // ArduCopter shows "armed" while one of our motor tests runs; that is expected.
+  const testing = !!(S.spin || S.speed.ramp) || performance.now() < S.testUntil;
+  const armed = m && m.state.heartbeat.armed && !testing, ap = $('armpill');
+  ap.textContent = armed ? 'ARMED' : testing ? 'MOTOR TEST' : 'DISARMED'; ap.className = 'pill' + (armed ? ' armed' : testing ? ' tool' : '');
+  const v = volts(); $('meta').textContent = (S.info && S.info.frame ? S.info.frame + ' · ' : '') + 'Battery ' + (v ? v.toFixed(1) + ' V' : '—');
+  escWatch(wasUp, linkUp());
+  if (!wasUp && linkUp() && (!S.info || !S.info.connected)) loadInfo();
+  liveChecks();
+}
+
+// ---------- the picture ----------
+function motors() { return (S.info && S.info.motors && S.info.motors.length) ? S.info.motors : FALLBACK; }
+const FALLBACK = [
+  { letter: 'A', position: 'front right', number: 1, direction: 'ccw', x: 1, y: -1, output: 1 },
+  { letter: 'B', position: 'rear right', number: 4, direction: 'cw', x: 1, y: 1, output: 4 },
+  { letter: 'C', position: 'rear left', number: 2, direction: 'ccw', x: -1, y: 1, output: 2 },
+  { letter: 'D', position: 'front left', number: 3, direction: 'cw', x: -1, y: -1, output: 3 }];
+function byLetter(l) { return motors().find(m => m.letter === l); }
+function arc(cx, cy, r, dir, color, w = 4) {
+  const a0 = -60 * Math.PI / 180, a1 = 210 * Math.PI / 180;
+  const s = dir === 'cw' ? [a0, a1] : [a1, a0];
+  const p = a => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const [x0, y0] = p(s[0]), [x1, y1] = p(s[1]);
+  const tang = dir === 'cw' ? s[1] + Math.PI / 2 : s[1] - Math.PI / 2, h = 11;
+  const tip = [x1 + h * Math.cos(tang), y1 + h * Math.sin(tang)];
+  const l = [x1 + h * .55 * Math.cos(tang + Math.PI / 2), y1 + h * .55 * Math.sin(tang + Math.PI / 2)];
+  const rr = [x1 + h * .55 * Math.cos(tang - Math.PI / 2), y1 + h * .55 * Math.sin(tang - Math.PI / 2)];
+  return `<path d="M${x0} ${y0} A${r} ${r} 0 1 ${dir === 'cw' ? 1 : 0} ${x1} ${y1}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/>` +
+    `<polygon points="${tip} ${l} ${rr}" fill="${color}"/>`;
+}
+function quadSvg(state, o = {}) {
+  const plus = motors().some(m => m.x === 0);
+  const k = plus ? 135 : 100, pos = m => [200 + k * m.x, 205 + k * m.y];
+  let s = `<svg viewBox="0 0 400 410" role="img" aria-label="Top-down view of the quad"><defs>
+    <radialGradient id="g1"><stop offset="0" stop-color="#3fa7ff" stop-opacity=".55"/><stop offset="1" stop-color="#3fa7ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="g2"><stop offset="0" stop-color="#f1c40f" stop-opacity=".35"/><stop offset="1" stop-color="#f1c40f" stop-opacity="0"/></radialGradient></defs>
+    <text x="200" y="22" text-anchor="middle" fill="#8b9bab" font-size="13" font-weight="700" letter-spacing="2">FRONT</text>
+    <polygon points="200,30 190,46 210,46" fill="#8b9bab"/>`;
+  for (const m of motors()) { const [x, y] = pos(m); s += `<line x1="200" y1="205" x2="${x}" y2="${y}" stroke="#2c3a4a" stroke-width="14" stroke-linecap="round"/>`; }
+  s += `<rect x="160" y="165" width="80" height="80" rx="14" fill="#1d2833" stroke="#3a4a5c"/>
+    <polygon points="200,175 193,187 207,187" fill="#8b9bab"/>
+    <text x="200" y="208" text-anchor="middle" fill="#8b9bab" font-size="11">Pixhawk</text>
+    <text x="200" y="228" text-anchor="middle" fill="#5b6b7b" font-size="10">${esc(S.info && S.info.frame || 'Quad X')}</text>`;
+  for (const m of motors()) {
+    const [x, y] = pos(m), st = state[m.letter] || 'pending', c = COL[st], pend = st === 'pending';
+    s += `<g data-letter="${m.letter}" class="${o.tap ? 'tap' : ''}">`;
+    if (st === 'active') s += `<circle cx="${x}" cy="${y}" r="88" fill="url(#g1)"/>`;
+    if (st === 'ask') s += `<circle cx="${x}" cy="${y}" r="80" fill="url(#g2)"/>`;
+    s += `<circle cx="${x}" cy="${y}" r="${plus ? 48 : 54}" fill="#0f151c" stroke="${pend ? '#2c3a4a' : c}" stroke-width="${pend ? 2 : 3}" ${st === 'ask' ? 'stroke-dasharray="8 6"' : ''}/>`;
+    if (o.dirs) s += arc(x, y, plus ? 33 : 38, m.direction, pend ? '#3a4a5c' : c, 4);
+    s += `<circle cx="${x}" cy="${y}" r="20" fill="${pend ? '#1d2833' : c}"/>
+      <text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" font-weight="800" fill="${pend ? '#8b9bab' : '#06121c'}">${m.letter}</text>`;
+    const label = o.labels ? o.labels(m, st) : `${m.direction.toUpperCase()} · out ${m.output ?? '?'}`;
+    if (label) {
+      const right = m.x > 0 || (m.x === 0 && !plus), lx = m.x === 0 ? x : x + (right ? 62 : -62), ly = y + (m.y > 0 ? 66 : m.y < 0 ? -60 : 72);
+      s += `<text x="${lx}" y="${ly}" text-anchor="${m.x === 0 ? 'middle' : right ? 'end' : 'start'}" fill="${pend ? '#5b6b7b' : '#c9d6e2'}" font-size="12">${esc(label)}</text>`;
+    }
+    if (st === 'ok' || st === 'bad') s += `<circle cx="${x + 38}" cy="${y - 38}" r="11" fill="${c}"/><text x="${x + 38}" y="${y - 33}" text-anchor="middle" font-size="13" font-weight="900" fill="${st === 'ok' ? '#06210f' : '#fff'}">${st === 'ok' ? '✓' : '!'}</text>`;
+    s += `</g>`;
+  }
+  if (o.hint) s += `<text x="200" y="404" text-anchor="middle" fill="#f1c40f" font-size="13" font-weight="600">${esc(o.hint)}</text>`;
+  s += `</svg>`;
+  const legend = (o.legend || []).map(([c, t]) => `<span><i style="background:${c}"></i>${esc(t)}</span>`).join('');
+  $('left').innerHTML = s + `<div class="legend">${legend}</div>`;
+  if (o.tap) $('left').querySelectorAll('g.tap').forEach(g => g.addEventListener('click', () => o.tap(g.dataset.letter)));
+}
+const dirIcon = d => `<svg width="56" height="56" viewBox="0 0 100 100">${arc(50, 50, 30, d, '#e6edf3', 6)}<circle cx="50" cy="50" r="8" fill="#e6edf3"/></svg>`;
+
+// ---------- spinning ----------
+function spinCard() {
+  const sp = S.spin; if (!sp) return '';
+  return `<div class="spin" id="spincard"><svg class="ring" viewBox="0 0 50 50"><circle cx="25" cy="25" r="21" fill="none" stroke="#1f5c93" stroke-width="5"/>
+    <circle id="ringarc" cx="25" cy="25" r="21" fill="none" stroke="#3fa7ff" stroke-width="5" stroke-dasharray="132" stroke-dashoffset="0" transform="rotate(-90 25 25)" stroke-linecap="round"/>
+    <text id="ringtxt" x="25" y="30" text-anchor="middle" fill="#fff" font-size="12" font-weight="700"></text></svg>
+    <div><b>${S.speed.ramp ? 'Motor ' + sp.letter + ' ramping up' : 'Spinning motor ' + sp.letter + ' (' + esc(byLetter(sp.letter).position) + ')'}</b>
+    <div class="sub num" id="spinsub"></div></div></div>`;
+}
+function tickSpin() {
+  const sp = S.spin;
+  if (sp) {
+    const left = Math.max(0, sp.until - performance.now()) / 1000;
+    const a = $('ringarc'), t = $('ringtxt'), sub = $('spinsub');
+    if (S.speed.ramp) { if (t) t.textContent = S.speed.ramp.pct + '%'; if (sub) sub.textContent = `${S.speed.ramp.pct}% · stops by itself at ${S.info.limits.max_test_pct}%`; if (a) a.setAttribute('stroke-dashoffset', 132 * (1 - S.speed.ramp.pct / S.info.limits.max_test_pct)); }
+    else { if (t) t.textContent = left.toFixed(1); if (sub) sub.textContent = `${sp.pct}% throttle · stops in ${left.toFixed(1)} s`; if (a) a.setAttribute('stroke-dashoffset', 132 * (1 - left / sp.seconds)); }
+    if (left <= 0 && !S.speed.ramp) { S.spin = null; const c = $('spincard'); if (c) c.remove(); }
+  }
+  requestAnimationFrame(tickSpin);
+}
+async function spin(letter, pct, seconds = 2) {
+  say('');
+  const r = await act('spin', { motor: letter, pct, seconds });
+  if (r.ok) { S.spin = { letter, pct, seconds, until: performance.now() + seconds * 1000 }; S.testUntil = performance.now() + seconds * 1000 + 2500; }
+  return r;
+}
+async function stopAll(text) {
+  S.speed.ramp = null; S.spin = null;
+  await act('stop');
+  say(text || 'Stop sent. All motors stopped.', true); render();
+}
+function ready() {
+  return S.info && S.info.allowed && linkUp() && battOk() && !isArmed() && S.sess && S.sess.signed_in;
+}
+function notReadyText() {
+  if (!S.info || !S.info.allowed) return 'Motor setup is locked (see the note above).';
+  if (!S.sess || !S.sess.signed_in) return 'Sign in to spin motors.';
+  if (!linkUp()) return 'Waiting for the Pixhawk.';
+  if (isArmed()) return 'Disarm first.';
+  if (!battOk()) return 'Plug the battery in: the ESCs need power.';
+  return '';
+}
+
+// ---------- steps ----------
+function go(n) { S.step = n; S.maxStep = Math.max(S.maxStep, n); say(''); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function renderSteps() {
+  $('steps').innerHTML = '<h2>Motor setup</h2>' + STEPS.map((s, i) => {
+    const cls = i === S.step ? 'now' : S.skipped[i] ? 'done skipped' : i < S.maxStep || (i < S.step) ? 'done' : '';
+    const mark = i === S.step ? i + 1 : (S.skipped[i] ? '–' : (i < S.maxStep ? '✓' : i + 1));
+    return `<button class="step ${cls}" data-i="${i}" ${i > S.maxStep ? 'disabled' : ''}><span class="n">${mark}</span><div>${s[0]}<small>${S.skipped[i] ? 'Skipped' : s[1]}</small></div></button>`;
+  }).join('');
+  $('steps').querySelectorAll('.step').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.i; if (i <= S.maxStep) go(i); }));
+  $('mini').innerHTML = `Step ${S.step + 1} of ${STEPS.length} · ${STEPS[S.step][0]}&nbsp;` + STEPS.map((s, i) => `<i class="${i < S.step ? 'd' : i === S.step ? 'n' : ''}"></i>`).join('');
+}
+function render() {
+  renderSteps();
+  const lock = $('lock');
+  if (S.info && !S.info.allowed) { lock.hidden = false; lock.innerHTML = '<b>Locked.</b> ' + esc(S.info.reason) + '.'; } else lock.hidden = true;
+  [stepFrame, stepSafety, stepEsc, stepSpeed, stepOrder, stepDir, stepReview][S.step]();
+  bindSlides();
+}
+
+function stepFrame() {
+  const i = S.info;
+  quadSvg({}, { dirs: true, legend: [['#5b6b7b', 'Expected layout, seen from above']] });
+  let body;
+  if (!i) body = '<h3>Loading…</h3>';
+  else if (!i.connected) body = `<h3>Waiting for the Pixhawk</h3><p>The dashboard has no link to the flight controller yet. Check the USB cable or the TELEM2 wiring.</p>`;
+  else if (!i.frame) body = `<h3>This frame isn't supported yet</h3><p>The Pixhawk says FRAME_CLASS ${esc(i.frame_class)}, FRAME_TYPE ${esc(i.frame_type)}. This wizard knows Quad X, Quad + and Quad H.</p>
+    <div class="note">Set <span class="num">FRAME_CLASS</span> = 1 (Quad) and <span class="num">FRAME_TYPE</span> = 1 (X) in Mission Planner, reboot, then reload this page.</div>`;
+  else {
+    const outs = motors().map(m => `<span class="s ok"></span><span>Motor ${m.letter} · ${esc(m.position)}</span><span class="v num">output ${m.output ?? '?'} · ${m.direction.toUpperCase()}</span>`).join('');
+    const prof = i.profile || {};
+    body = `<h3>Your Pixhawk is set up as a ${esc(i.frame)}</h3>
+      <p>This is how ArduPilot expects the motors: letter, position, the output pin on the Pixhawk's MAIN OUT rail, and the way each one should turn.</p>
+      <div class="auto">${outs}</div>
+      <div class="note">Drone <span class="num">${esc(i.drone)}</span>${prof.motors_checked_at ? ' · motors last checked ' + esc(prof.motors_checked_at.slice(0, 10)) : ''}${prof.esc_calibrated_at ? ' · ESCs calibrated ' + esc(prof.esc_calibrated_at.slice(0, 10)) : ''}</div>
+      <div class="row"><button class="btn primary" id="next">Looks right, next</button></div>`;
+  }
+  $('panel').innerHTML = body;
+  const n = $('next'); if (n) n.onclick = () => go(1);
+}
+
+function stepSafety() {
+  quadSvg({}, { dirs: true, legend: [['#5b6b7b', 'Expected layout, seen from above']] });
+  const a = S.ack, pr = (S.info && S.info.params) || {}, safety = pr.BRD_SAFETYENABLE ?? pr.BRD_SAFETY_DEFLT;
+  const signed = S.sess && S.sess.signed_in;
+  $('panel').innerHTML = `<h3>Before anything spins</h3>
+    <p>Motors spin one at a time, slowly, for at most ${S.info ? S.info.limits.max_test_s : 3} seconds. Tick each item; the slider unlocks when everything is green.</p>
+    <label class="check"><input type="checkbox" id="c_props" ${a.props ? 'checked' : ''}><div><b>All propellers are removed</b><span>Not loosened. Off the motors.</span></div></label>
+    <label class="check"><input type="checkbox" id="c_here" ${a.here ? 'checked' : ''}><div><b>I am standing next to the quad</b><span>Required even when this page is open remotely.</span></div></label>
+    <label class="check"><input type="checkbox" id="c_tape" ${a.tape ? 'checked' : ''}><div><b>A strip of tape is on each motor bell</b><span>Optional. Makes spin direction easy to see.</span></div></label>
+    <h2 style="margin:14px 0 8px">Checked automatically</h2>
+    <div class="auto" id="checks"></div>
+    ${safety === 0 ? '' : '<div class="note">Press the Pixhawk\'s <b>safety button</b> until its LED is solid red, or the Pixhawk refuses motor tests.</div>'}
+    ${signed ? '' : '<div class="row"><button class="btn primary" id="si">Sign in</button></div>'}
+    <div class="slide locked" id="s_ack" data-action="ack"><div class="fill"></div><div class="lbl">Slide to confirm</div><div class="knob" tabindex="0" role="slider" aria-label="Slide to confirm props are off">›</div></div>`;
+  for (const [id, key] of [['c_props', 'props'], ['c_here', 'here'], ['c_tape', 'tape']]) $(id).onchange = e => { S.ack[key] = e.target.checked; liveChecks(); };
+  const si = $('si'); if (si) si.onclick = openLogin;
+  liveChecks();
+}
+function liveChecks() {
+  const el = $('checks');
+  if (el) {
+    const armed = isArmed(), v = volts();
+    const rows = [
+      [linkUp(), 'Pixhawk connected', S.live ? S.live.link.status : '—'],
+      [S.live && !armed, 'Disarmed and landed', armed ? 'ARMED' : 'ok'],
+      [battOk(), 'Battery connected', v ? v.toFixed(1) + ' V' : 'plug it in'],
+      [!!(S.sess && S.sess.signed_in), 'Signed in', S.sess && S.sess.signed_in ? 'ok' : 'sign in'],
+      [!!(S.info && S.info.allowed), 'Motor setup enabled', S.info && S.info.allowed ? S.info.reason : 'locked'],
+    ];
+    el.innerHTML = rows.map(([ok, l, v]) => `<span class="s ${ok ? 'ok' : 'no'}"></span><span>${esc(l)}</span><span class="v num">${esc(v)}</span>`).join('');
+    const sl = $('s_ack');
+    if (sl) sl.classList.toggle('locked', !(S.ack.props && S.ack.here && ready()));
+  }
+  if (S.step === 2) escLive();
+}
+
+// ESC calibration ---------------------------------------------------------
+const ESC_PHASES = ['unplug', 'reboot', 'plug', 'safety', 'cycle'];
+function escSteps() {
+  const usb = S.esc.usb;
+  return [
+    usb ? ['unplug', 'Battery unplugged', 'The Pixhawk stays on through USB.'] : ['unplug', 'Set calibration mode', 'The Pixhawk remembers it for its next power-up.'],
+    usb ? ['reboot', 'Pixhawk reboots into calibration', 'The link drops now. That is expected.'] : ['reboot', 'Unplug the battery, then plug it back in', 'The Pixhawk boots into calibration; the link stays quiet.'],
+    ['plug', usb ? 'Plug the battery in' : 'Wait for the ESCs', usb ? 'ESCs power up and wait. No throttle yet.' : 'ESCs power up and wait. No throttle yet.'],
+    ['safety', 'Press the safety button', 'Full throttle for 5 s, then low. ESCs beep.'],
+    ['cycle', 'Power cycle and check', usb ? 'Unplug the battery, then unplug and replug the Pixhawk USB cable.' : 'Unplug the battery, then plug it back in.'],
+  ];
+}
+function stepEsc() {
+  const e = S.esc, prof = (S.info && S.info.profile) || {};
+  const idx = ESC_PHASES.indexOf(e.phase);
+  const tl = escSteps().map(([id, t, d], i) => {
+    const cls = e.phase === 'done' || i < idx ? 'done' : i === idx ? 'now' : 'todo';
+    return `<div class="tl ${cls}"><div class="dotn">${cls === 'done' ? '✓' : i + 1}</div><div><b>${esc(t)}</b><span>${esc(d)}</span></div></div>`;
+  }).join('');
+  $('left').innerHTML = `<h2 style="padding:10px 10px 0">What happens</h2><div class="timeline">${tl}</div>`;
+  let body = `<h3>Teach the ESCs your throttle range</h3><p>All four ESCs learn the same low and high points, so the motors start together and spin evenly.</p>`;
+  if (e.phase === 'intro') {
+    body += `<div class="note good"><b>Already calibrated these ESCs?</b> Skip this step. ${prof.esc_calibrated_at ? 'Last calibrated ' + esc(prof.esc_calibrated_at.slice(0, 10)) + '.' : 'No calibration recorded for this drone yet.'}</div>
+      <h2 style="margin:14px 0 8px">How is the Pixhawk powered right now?</h2>
+      <div class="radio">
+        <label class="check"><input type="radio" name="pw" value="usb" ${e.usb ? 'checked' : ''}><div><b>USB from the Pi</b><span>Bench setup. The Pixhawk stays on when the battery is out.</span></div></label>
+        <label class="check"><input type="radio" name="pw" value="bat" ${e.usb ? '' : 'checked'}><div><b>From the flight battery</b><span>TELEM2 wiring. The Pixhawk turns off with the battery.</span></div></label>
+      </div>
+      <div class="note warn"><b>Props off.</b> ESC calibration sends <b>full throttle</b> for 5 seconds.</div>
+      <div class="row"><button class="btn primary" id="e_go">Calibrate ESCs</button><button class="btn" id="e_skip">Skip, already calibrated</button></div>`;
+  } else if (e.phase === 'unplug') {
+    body += `<div class="spin"><div><b>${e.usb ? 'Unplug the flight battery' : 'Ready to set calibration mode'}</b><div class="sub" id="e_v"></div></div></div>
+      <div class="row"><button class="btn primary" id="e_start" disabled>Start calibration</button><button class="btn" id="e_cancel">Cancel</button></div>`;
+  } else if (e.phase === 'reboot') {
+    body += `<div class="spin"><div><b>${e.usb ? 'Rebooting the Pixhawk' : 'Unplug the battery, then plug it back in'}</b><div class="sub">${e.usb ? 'The link drops while the Pixhawk is in calibration. Its LEDs flash.' : 'The Pixhawk boots straight into calibration. Its LEDs flash and the link stays quiet.'}</div></div></div>
+      ${e.usb ? '' : '<div class="row"><button class="btn primary" id="e_plugged">Battery is in</button></div>'}
+      <div class="row"><button class="btn" id="e_cancel">Cancel</button></div>`;
+  } else if (e.phase === 'plug') {
+    body += `<div class="spin"><div><b>${e.usb ? 'Plug the battery in' : 'ESCs are powered'}</b><div class="sub">The ESCs play their power-up tune, then wait for a signal.</div></div></div>
+      <div class="row"><button class="btn primary" id="e_plugged2">Done, ESCs are on</button><button class="btn" id="e_cancel">Cancel</button></div>`;
+  } else if (e.phase === 'safety') {
+    body += `<div class="spin"><div><b>Press and hold the safety button</b><div class="sub">Until it turns solid red. The ESCs hear full throttle, then low after 5 seconds, and play a confirmation beep.</div></div></div>
+      <div class="row"><button class="btn primary" id="e_beeped">They beeped</button><button class="btn" id="e_nothing">Nothing happened</button></div>`;
+  } else if (e.phase === 'cycle') {
+    body += `<div class="spin"><div><b>${e.usb ? 'Unplug the battery, then unplug and replug the USB cable' : 'Unplug the battery, then plug it back in'}</b><div class="sub">The Pixhawk stays in calibration until it is power cycled. The wizard moves on when the link comes back.</div></div></div>`;
+  } else if (e.phase === 'skipped_rc') {
+    body += `<div class="note bad"><b>The Pixhawk skipped calibration.</b> It came back up normally, which ArduCopter does when the radio is not calibrated. Calibrate the radio (Mission Planner, Radio Calibration), then try again.</div>
+      <div class="row"><button class="btn" id="e_retry">Try again</button><button class="btn" id="e_skip">Skip for now</button></div>`;
+  } else if (e.phase === 'done') {
+    body += `<div class="note good"><b>ESC calibration recorded.</b> The Pixhawk is back to normal start-up.</div>
+      <div class="row"><button class="btn primary" id="e_next">Next: test speed</button></div>`;
+  }
+  $('panel').innerHTML = body;
+  const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+  document.querySelectorAll('input[name=pw]').forEach(r => r.onchange = () => { S.esc.usb = r.value === 'usb'; render(); });
+  on('e_go', () => { if (!ready() && !(linkUp() && S.sess && S.sess.signed_in)) { say(notReadyText(), false); return; } setEsc('unplug'); });
+  on('e_skip', () => { S.skipped[2] = true; go(3); });
+  on('e_next', () => go(3));
+  on('e_retry', () => setEsc('intro'));
+  on('e_cancel', async () => { const r = await act('esc_cancel'); if (r.ok) say(r.message, true); setEsc('intro'); });
+  on('e_start', async () => {
+    const r = await act('esc_start', { usb_powered: S.esc.usb });
+    if (!r.ok) return;
+    say(r.message, true); S.esc.downSeen = false; S.esc.startedAt = performance.now(); setEsc('reboot');
+  });
+  on('e_plugged', () => setEsc('plug'));
+  on('e_plugged2', () => setEsc('safety'));
+  on('e_beeped', () => setEsc('cycle'));
+  on('e_nothing', () => say('Check the battery is plugged in and hold the safety button for 2 seconds. If the LEDs are not flashing, the Pixhawk is not in calibration: power cycle it and start again.', false));
+  escLive();
+}
+function setEsc(p) { S.esc.phase = p; delete S.skipped[2]; render(); }
+function escLive() {
+  if (S.esc.phase === 'unplug') {
+    const ok = !battOk() && linkUp() && S.sess && S.sess.signed_in, v = volts();
+    const b = $('e_start'); if (b) b.disabled = !ok;
+    const t = $('e_v'); if (t) t.textContent = !linkUp() ? 'Waiting for the Pixhawk…' : !S.esc.usb ? 'Press Start. Then the wizard asks you to unplug the battery.' : battOk() ? `Battery still reads ${v.toFixed(1)} V.` : 'Battery is out. Ready.';
+    if (!S.esc.usb && b) b.disabled = !(linkUp() && S.sess && S.sess.signed_in);
+  }
+}
+async function escWatch(wasUp, up) {
+  const e = S.esc;
+  if (wasUp && !up && ['reboot', 'plug', 'safety', 'cycle'].includes(e.phase)) { e.downSeen = true; if (e.phase === 'reboot' && e.usb) setEsc('plug'); }
+  if (!wasUp && up && e.downSeen) {
+    if (e.phase === 'cycle') {
+      await sleep(1500); await loadInfo();
+      const r = await act('esc_finish');
+      if (r.ok) { if (S.info) S.info.profile = r.profile; setEsc('done'); } else say(r.message || 'Could not confirm calibration.', false);
+    } else if (['plug', 'reboot', 'safety'].includes(e.phase)) {
+      // Came back before the user power cycled: ArduCopter skipped calibration.
+      setEsc('skipped_rc');
+    }
+  }
+}
+
+// Test speed ---------------------------------------------------------------
+function stepSpeed() {
+  const sp = S.speed, max = S.info ? S.info.limits.max_test_pct : 20, letters = motors().map(m => m.letter);
+  const state = {}; for (const l of letters) state[l] = sp.ramp && sp.ramp.letter === l ? 'active' : sp.starts[l] ? 'ok' : 'pending';
+  quadSvg(state, { labels: (m, st) => sp.starts[m.letter] ? `starts at ${sp.starts[m.letter]}%` : st === 'active' ? `ramping… ${sp.ramp.pct}%` : '',
+    legend: [['#2ecc71', 'Measured'], ['#3fa7ff', 'Ramping'], ['#5b6b7b', 'Not yet']] });
+  const next = letters.find(l => !sp.starts[l]);
+  const done = letters.filter(l => sp.starts[l]).length;
+  const slowest = done ? Math.max(...letters.filter(l => sp.starts[l]).map(l => sp.starts[l])) : null;
+  const suggested = slowest ? Math.min(max, slowest + 2) : null;
+  if (suggested && !sp.touched) sp.pct = suggested;
+  let body = `<h3>How fast should test spins be?</h3>
+    <p>Each motor ramps up 1% per second. Press the big button the moment it turns smoothly. You can also just set the slider and skip the ramp.</p>`;
+  if (sp.ramp) body += spinCard() + `<button class="bb go" id="smooth">It's spinning smoothly now</button>`;
+  else if (next) body += `<div class="row" style="margin-top:0"><button class="btn primary" id="ramp" ${ready() ? '' : 'disabled'}>Ramp motor ${next}</button>${done ? '<button class="btn" id="redo">Start over</button>' : ''}</div>` + (ready() ? '' : `<div class="note">${esc(notReadyText())}</div>`);
+  else body += `<div class="note good"><b>All four measured.</b> Slowest motor starts at ${slowest}%.</div>`;
+  body += `<h2 style="margin:16px 0 8px">Test speed</h2>
+    <input type="range" class="range" id="pct" min="1" max="${max}" step="1" value="${sp.pct}">
+    <div class="row" style="justify-content:space-between;margin-top:2px;color:var(--muted);font-size:12px"><span>1%</span>
+      <span class="num" style="color:var(--text);font-size:15px;font-weight:700" id="pctlbl">${sp.pct}%${suggested && sp.pct === suggested ? ' · suggested (slowest + 2%)' : ''}</span><span>${max}%</span></div>
+    <div class="row"><button class="btn" id="try" ${ready() && !sp.ramp ? '' : 'disabled'}>Try motor A at ${sp.pct}%</button><button class="btn primary" id="use" ${sp.ramp ? 'disabled' : ''}>Use ${sp.pct}%, next</button></div>`;
+  if (slowest) body += `<div class="note"><b>Bonus:</b> these numbers also suggest idle settings for flight. You can apply them on the review step.</div>`;
+  $('panel').innerHTML = body;
+  const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+  on('ramp', () => ramp(next));
+  on('redo', () => { sp.starts = {}; sp.touched = false; render(); });
+  on('smooth', async () => { const r = sp.ramp; if (!r) return; sp.starts[r.letter] = r.pct; sp.ramp = null; await act('stop'); S.spin = null; render(); });
+  $('pct').oninput = e => { sp.pct = +e.target.value; sp.touched = true; $('pctlbl').textContent = sp.pct + '%'; const t = $('try'); if (t) t.textContent = `Try motor A at ${sp.pct}%`; const u = $('use'); if (u) u.textContent = `Use ${sp.pct}%, next`; };
+  on('try', () => spin('A', sp.pct, 2));
+  on('use', async () => {
+    const vals = { test_pct: sp.pct }; if (done) vals.spin_start_pct = sp.starts;
+    const r = await act('profile', { values: vals }); if (r.ok) go(4);
+  });
+}
+async function ramp(letter) {
+  const max = S.info.limits.max_test_pct;
+  S.speed.ramp = { letter, pct: 2 }; S.spin = { letter, pct: 2, seconds: 1.5, until: performance.now() + 1e9 }; render();
+  while (S.speed.ramp && S.speed.ramp.letter === letter) {
+    const r = await act('spin', { motor: letter, pct: S.speed.ramp.pct, seconds: 1.5 });
+    if (!r.ok) { S.speed.ramp = null; S.spin = null; render(); say(r.message || 'Motor test refused.', false); return; }
+    S.testUntil = performance.now() + 4000;
+    await sleep(1000);
+    if (!S.speed.ramp) return;
+    if (S.speed.ramp.pct >= max) {
+      S.speed.ramp = null; S.spin = null; await act('stop'); render();
+      say(`Motor ${letter} reached ${max}% without you pressing the button. Check its ESC is powered and calibrated, and that its signal lead is on the right output.`, false); return;
+    }
+    S.speed.ramp.pct++;
+    const lbl = document.querySelector(`#left g[data-letter="${letter}"]`); if (lbl) quadSvgRefreshSpeed();
+  }
+}
+function quadSvgRefreshSpeed() { if (S.step === 3) { const sp = S.speed, state = {}; for (const m of motors()) state[m.letter] = sp.ramp && sp.ramp.letter === m.letter ? 'active' : sp.starts[m.letter] ? 'ok' : 'pending';
+  quadSvg(state, { labels: (m, st) => sp.starts[m.letter] ? `starts at ${sp.starts[m.letter]}%` : st === 'active' ? `ramping… ${sp.ramp.pct}%` : '', legend: [['#2ecc71', 'Measured'], ['#3fa7ff', 'Ramping'], ['#5b6b7b', 'Not yet']] }); } }
+
+// Motor order ---------------------------------------------------------------
+function stepOrder() {
+  const o = S.order, ms = motors(), cur = ms[o.i];
+  const state = {}; for (const m of ms) state[m.letter] = o.status[m.letter] ? 'ok' : 'pending';
+  if (o.mismatch) { state[o.mismatch.tested] = 'bad'; state[o.mismatch.tapped] = 'ask'; }
+  else if (cur) state[cur.letter] = 'ask';
+  let body;
+  if (!cur) {
+    quadSvg(state, { legend: [['#2ecc71', 'Confirmed']], labels: m => `motor ${m.letter} ✓` });
+    body = `<h3>Every motor is on the right output</h3><p>Next, check which way each one turns.</p><div class="row"><button class="btn primary" id="next">Next: spin direction</button><button class="btn" id="again">Check again</button></div>`;
+  } else if (o.mismatch) {
+    const t = byLetter(o.mismatch.tested), p = byLetter(o.mismatch.tapped);
+    quadSvg(state, { labels: (m, st) => st === 'ok' ? `motor ${m.letter} ✓` : m.letter === t.letter ? `expected ${t.letter} here` : m.letter === p.letter ? `${t.letter} spun here` : '',
+      legend: [['#2ecc71', 'Confirmed'], ['#e74c3c', 'Mismatch'], ['#f1c40f', 'What you tapped']] });
+    body = `<h3>Motors ${t.letter} and ${p.letter} are swapped</h3>
+      <p>Output ${t.output} (motor ${t.letter}) spun the <b>${esc(p.position)}</b> motor. The signal leads on outputs ${t.output} and ${p.output} are probably in each other's place.</p>
+      <div class="fix"><h4>Two ways to fix it</h4>
+        <div class="opt"><span class="tag">EASY</span><div><b>Fix it in software</b><span>Swap which output drives which motor. Nothing to rewire. Saved to the Pixhawk straight away; Undo is on the review step.</span>
+          <div class="diff"><span class="r">− SERVO${t.output}_FUNCTION ${32 + t.number} (Motor${t.number})</span><br><span class="a">+ SERVO${t.output}_FUNCTION ${32 + p.number} (Motor${p.number})</span><br><span class="r">− SERVO${p.output}_FUNCTION ${32 + p.number} (Motor${p.number})</span><br><span class="a">+ SERVO${p.output}_FUNCTION ${32 + t.number} (Motor${t.number})</span></div></div></div>
+        <div class="opt"><span class="tag w">WIRE</span><div><b>Move the wires</b><span>Unplug the battery, swap the ESC signal leads on MAIN OUT ${t.output} and ${p.output}, plug the battery back in.</span></div></div>
+      </div>
+      <div class="row"><button class="btn primary" id="swap">Fix in software, then re-test ${t.letter}</button><button class="btn" id="moved">I moved the wires</button></div>`;
+  } else {
+    const confirmed = Object.keys(o.status).length;
+    quadSvg(state, { tap: tapped, hint: S.spin ? 'Tap the motor that spun' : '', labels: (m, st) => st === 'ok' ? `motor ${m.letter} ✓` : st === 'ask' ? 'expected here' : '',
+      legend: [['#2ecc71', 'Confirmed'], ['#f1c40f', 'Under test'], ['#5b6b7b', 'Not yet']] });
+    body = spinCard() + `<h3>${S.spin ? 'Which motor is spinning?' : `Motor ${cur.letter}: which one spins?`}</h3>
+      <p>${S.spin || o.spun ? 'Tap it on the picture.' : 'Press spin, watch the quad, then tap the motor that turned.'} Motor ${cur.letter} should be the <b>${esc(cur.position)}</b> one, on output ${cur.output}.</p>
+      ${o.none ? `<div class="note bad"><b>Nothing spun?</b> Check: the battery is in and the ESCs beeped at power-up; the ESC signal lead is on MAIN OUT ${cur.output} with the ground (black/brown) pin at the edge of the rail; the safety button is solid red; the test speed is high enough (now ${S.speed.pct}%).</div>` : ''}
+      <div class="row"><button class="btn primary" id="spinb" ${ready() ? '' : 'disabled'}>${o.spun ? '↻ Spin again' : 'Spin motor ' + cur.letter}</button>${o.spun ? '<button class="btn" id="none">None of them spun</button>' : ''}</div>
+      ${ready() ? '' : `<div class="note">${esc(notReadyText())}</div>`}
+      <div class="note"><b>Tip:</b> watch the tape on the motor bells. Keep hands clear while a motor spins, even with props off. ${confirmed}/${ms.length} confirmed.</div>`;
+  }
+  $('panel').innerHTML = body;
+  const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+  on('next', () => go(5));
+  on('again', () => { S.order = { i: 0, status: {}, mismatch: null, none: false }; render(); });
+  on('spinb', async () => { o.none = false; const r = await spin(cur.letter, S.speed.pct, 2); if (r.ok) { o.spun = true; render(); } });
+  on('none', () => { o.none = true; render(); });
+  on('swap', async () => {
+    const m = o.mismatch; say('Writing to the Pixhawk…');
+    const r = await act('swap', { a: m.tested, b: m.tapped });
+    if (!r.ok) return;
+    await loadInfo(); o.mismatch = null; o.spun = false; o.remapped = true; o.fixed = { ...(o.fixed || {}), [m.tested]: 'remapped', [m.tapped]: 'remapped' };
+    say(r.message + ' Spin it again to check.', true); render();
+  });
+  on('moved', () => { o.mismatch = null; o.spun = false; o.fixed = { ...(o.fixed || {}), [S.order.mismatchLast]: 'rewired' }; render(); });
+}
+function tapped(letter) {
+  const o = S.order, cur = motors()[o.i];
+  if (!cur || !o.spun) { say('Press spin first, then tap the motor that turned.', false); return; }
+  if (letter === cur.letter) { o.status[letter] = true; o.i++; o.spun = false; o.none = false; say(`Motor ${letter} confirmed.`, true); render(); return; }
+  if (o.status[letter]) { say(`Motor ${letter} was already confirmed on another output. Spin again and watch closely.`, false); return; }
+  o.mismatch = { tested: cur.letter, tapped: letter }; o.mismatchLast = cur.letter; render();
+}
+
+// Direction ----------------------------------------------------------------
+function stepDir() {
+  const d = S.dir, ms = motors(), cur = ms[d.i];
+  const state = {}; for (const m of ms) state[m.letter] = d.status[m.letter] === 'ok' || d.status[m.letter] === 'rewired' ? 'ok' : d.status[m.letter] === 'skipped' ? 'bad' : 'pending';
+  if (cur) state[cur.letter] = d.wrong ? 'bad' : 'active';
+  const labels = (m, st) => st === 'ok' ? `${m.direction.toUpperCase()} ✓` : cur && m.letter === cur.letter ? `should be ${m.direction.toUpperCase()}` : d.status[m.letter] === 'skipped' ? 'still wrong' : '';
+  const legend = [['#2ecc71', 'Correct'], ['#3fa7ff', 'Under test'], ['#e74c3c', 'Wrong way']];
+  let body;
+  if (!cur) {
+    quadSvg(state, { dirs: true, labels, legend });
+    const bad = ms.filter(m => d.status[m.letter] === 'skipped');
+    body = bad.length ? `<h3>${bad.map(m => m.letter).join(', ')} still ${bad.length > 1 ? 'turn' : 'turns'} the wrong way</h3><p>Fix ${bad.length > 1 ? 'them' : 'it'} before flying. You can come back to this step any time.</p>`
+      : `<h3>All motors turn the right way</h3><p>Nice. One last look at what changed.</p>`;
+    body += `<div class="row"><button class="btn primary" id="next">Next: review</button><button class="btn" id="again">Check again</button></div>`;
+  } else if (d.wrong) {
+    quadSvg(state, { dirs: true, labels, legend });
+    body = `<h3>Motor ${cur.letter} turns the wrong way</h3>
+      <p>It should turn <b>${cur.direction === 'cw' ? 'clockwise' : 'counter-clockwise'}</b>. The Pixhawk cannot reverse a standard ESC, so this one is a wiring fix.</p>
+      <div class="fix"><h4>Swap any two of the three motor wires</h4>
+        <svg viewBox="0 0 360 120" width="100%" style="display:block;margin:4px 0 8px">
+          <rect x="10" y="30" width="90" height="60" rx="8" fill="#1d2833" stroke="#3a4a5c"/><text x="55" y="65" text-anchor="middle" fill="#c9d6e2" font-size="13">ESC ${cur.letter}</text>
+          <rect x="260" y="30" width="90" height="60" rx="8" fill="#1d2833" stroke="#3a4a5c"/><text x="305" y="65" text-anchor="middle" fill="#c9d6e2" font-size="13">Motor ${cur.letter}</text>
+          <path d="M100 42 C170 42 190 78 260 78" stroke="#e74c3c" stroke-width="4" fill="none"/><path d="M100 60 L260 60" stroke="#8b9bab" stroke-width="4" fill="none"/>
+          <path d="M100 78 C170 78 190 42 260 42" stroke="#3fa7ff" stroke-width="4" fill="none"/>
+          <text x="180" y="112" text-anchor="middle" fill="#ffb3ab" font-size="12">outer two crossed · middle wire unchanged</text></svg>
+        <p style="margin:0"><b>Unplug the battery first.</b> Any two wires work; swapping the outer pair is easiest. Plug the battery back in when done.</p></div>
+      <div class="row"><button class="btn primary" id="retest">Done, re-test motor ${cur.letter}</button><button class="btn" id="skip">Skip for now</button></div>`;
+  } else {
+    quadSvg(state, { dirs: true, labels, legend });
+    body = spinCard() + `<h3>${S.spin ? 'Which way is it turning?' : `Motor ${cur.letter} (${esc(cur.position)})`}</h3>
+      <p>${d.spun ? 'Look down from above, the way the picture is drawn.' : 'Press spin, then say which way it turned, looking down from above.'}</p>
+      ${d.spun ? `<div class="big-btns"><button class="bb" id="cw">${dirIcon('cw')}Clockwise</button><button class="bb" id="ccw">${dirIcon('ccw')}Counter-clockwise</button></div>` : ''}
+      <div class="row"><button class="btn ${d.spun ? '' : 'primary'}" id="spinb" ${ready() ? '' : 'disabled'}>${d.spun ? '↻ Spin again' : 'Spin motor ' + cur.letter}</button>${d.spun ? `<button class="btn" id="longer" ${ready() ? '' : 'disabled'}>Spin longer</button>` : ''}</div>
+      ${ready() ? '' : `<div class="note">${esc(notReadyText())}</div>`}`;
+  }
+  $('panel').innerHTML = body;
+  const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+  on('next', () => go(6));
+  on('again', () => { S.dir = { i: 0, status: {}, wrong: null }; render(); });
+  on('spinb', async () => { const r = await spin(cur.letter, S.speed.pct, 2); if (r.ok) { d.spun = true; render(); } });
+  on('longer', async () => { await spin(cur.letter, S.speed.pct, S.info.limits.max_test_s); render(); });
+  const answer = dir => { if (dir === cur.direction) { d.status[cur.letter] = d.rewired ? 'rewired' : 'ok'; d.i++; d.spun = false; d.rewired = false; say(`Motor ${cur.letter} turns the right way.`, true); } else d.wrong = true; render(); };
+  on('cw', () => answer('cw')); on('ccw', () => answer('ccw'));
+  on('retest', () => { d.wrong = null; d.spun = false; d.rewired = true; render(); });
+  on('skip', () => { d.status[cur.letter] = 'skipped'; d.wrong = null; d.spun = false; d.i++; render(); });
+}
+
+// Review -------------------------------------------------------------------
+function stepReview() {
+  const ms = motors(), o = S.order, d = S.dir, i = S.info || {}, p = i.params || {}, sp = S.speed;
+  const state = {}; for (const m of ms) state[m.letter] = o.status[m.letter] && (d.status[m.letter] === 'ok' || d.status[m.letter] === 'rewired') ? 'ok' : (o.status[m.letter] || d.status[m.letter]) ? 'bad' : 'pending';
+  quadSvg(state, { dirs: true, legend: [['#2ecc71', 'Checked'], ['#e74c3c', 'Needs attention'], ['#5b6b7b', 'Not checked']] });
+  const cell = (v, okText) => !v ? '<span class="dimt">not checked</span>' : v === 'ok' || v === true ? `<span class="okt">${okText}</span>` : v === 'skipped' ? '<span class="badt">wrong way</span>' : `<span class="fixt">${v}</span>`;
+  const rows = ms.map(m => `<b>${m.letter}</b><span>${esc(m.position)} · out ${m.output}</span>${cell(o.status[m.letter] && ((o.fixed || {})[m.letter] || true), 'ok')}${cell(d.status[m.letter], m.direction.toUpperCase() + ' ok')}`).join('');
+  const changes = (i.changes || []).map(c => `<span class="r">− ${esc(c.param)} ${c.was}</span><br><span class="a">+ ${esc(c.param)} ${c.now}</span>`).join('<br>');
+  const starts = Object.values(sp.starts);
+  let spinHtml = '';
+  if (starts.length) {
+    const arm = Math.min(0.3, Math.round((Math.max(...starts) / 100 + 0.02) * 100) / 100), min = Math.min(0.4, Math.round((arm + 0.03) * 100) / 100);
+    S.suggest = { MOT_SPIN_ARM: arm, MOT_SPIN_MIN: min };
+    spinHtml = `<h2 style="margin:16px 0 8px">Suggested idle settings</h2>
+      <div class="auto"><span class="s info"></span><span>MOT_SPIN_ARM <span class="meta">(idle spin when armed)</span></span><span class="v num">${p.MOT_SPIN_ARM ?? '—'} → ${arm}</span>
+      <span class="s info"></span><span>MOT_SPIN_MIN <span class="meta">(lowest spin in flight)</span></span><span class="v num">${p.MOT_SPIN_MIN ?? '—'} → ${min}</span></div>
+      <div class="row"><button class="btn" id="applyspin">Apply these</button></div>`;
+  }
+  $('panel').innerHTML = `<h3>${state.A === 'ok' && Object.values(state).every(s => s === 'ok') ? 'All motors check out' : 'Here is where things stand'}</h3>
+    <p>Software fixes are already saved on the Pixhawk. Undo puts back what was there before this session.</p>
+    <div class="results"><span class="h">Motor</span><span class="h">Position</span><span class="h">Order</span><span class="h">Direction</span>${rows}</div>
+    ${changes ? `<div class="diff">${changes}</div>` : '<div class="note">No settings changed on the Pixhawk.</div>'}
+    ${spinHtml}
+    <div class="row"><button class="btn primary" id="finish">Finish</button>${changes ? '<button class="btn" id="undo">Undo changes</button>' : ''}</div>`;
+  const on = (id, f) => { const el = $(id); if (el) el.onclick = f; };
+  on('applyspin', async () => { const r = await act('set_spin', { values: S.suggest }); if (r.ok) { say(r.message, true); await loadInfo(); } });
+  on('undo', async () => { const r = await act('undo'); if (r.ok) { say(r.message + ' Check the motor order again before flying.', true); S.order = { i: 0, status: {}, mismatch: null, none: false }; await loadInfo(); } });
+  on('finish', async () => { const r = await act('profile', { values: { motors_checked_at: true } }); if (r.ok) say('Saved. Motor setup is done for this drone.', true); });
+}
+
+// ---------- slide to confirm ----------
+function bindSlides() {
+  document.querySelectorAll('.slide').forEach(sl => {
+    const knob = sl.querySelector('.knob'), fill = sl.querySelector('.fill');
+    let x0 = null, pos = 0;
+    const max = () => sl.clientWidth - knob.offsetWidth - 8;
+    const set = (p, anim) => { pos = Math.max(0, Math.min(max(), p)); sl.classList.toggle('anim', !!anim); knob.style.transform = `translateX(${pos}px)`; fill.style.width = (pos + knob.offsetWidth / 2) + 'px'; };
+    const done = () => { const hit = pos >= max() * 0.92; set(0, true); if (hit && !sl.classList.contains('locked')) slid(sl.dataset.action); };
+    knob.addEventListener('pointerdown', e => { if (sl.classList.contains('locked')) { say(S.ack.props && S.ack.here ? notReadyText() : 'Tick both boxes first.', false); return; } x0 = e.clientX - pos; knob.setPointerCapture(e.pointerId); });
+    knob.addEventListener('pointermove', e => { if (x0 !== null) set(e.clientX - x0); });
+    knob.addEventListener('pointerup', () => { if (x0 !== null) { x0 = null; done(); } });
+    knob.addEventListener('pointercancel', () => { x0 = null; set(0, true); });
+    knob.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); set(pos + max() / 4, true); if (pos >= max() * 0.92) done(); } });
+  });
+}
+async function slid(action) {
+  if (action === 'ack') {
+    const r = await act('ack', { props_off: S.ack.props, at_aircraft: S.ack.here });
+    if (r.ok) { say(r.message, true); go(2); }
+  }
+}
+
+// ---------- sign in ----------
+function openLogin() {
+  if (S.sess && !S.sess.password_set) { say('No dashboard password yet. On the Pi run: quadctl set-password', false); return; }
+  $('loginerr').textContent = ''; $('pw').value = ''; $('login').showModal(); $('pw').focus();
+}
+$('signbtn').onclick = async () => { if (S.sess && S.sess.signed_in) { await api('api/logout'); await loadSession(); render(); } else openLogin(); };
+$('logincancel').onclick = () => $('login').close();
+$('loginform').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const { status, doc } = await api('api/login', { password: $('pw').value });
+  if (status === 200) { $('login').close(); await loadSession(); render(); say('Signed in.', true); }
+  else $('loginerr').textContent = doc.error || ('Sign-in failed (' + status + ')');
+});
+
+// ---------- stop ----------
+$('stop').onclick = () => stopAll();
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('login').open) stopAll(); });
+// Leaving the page stops a ramp; the Pixhawk's own timeout stops anything else within seconds.
+window.addEventListener('pagehide', () => { if (S.spin || S.speed.ramp) fetch('api/motors', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: '{"action":"stop"}' }); });
+
+loadSession().then(loadInfo).then(render);
+connect(); requestAnimationFrame(tickSpin);
+setInterval(() => { if (S.step === 1) liveChecks(); }, 1000);
+</script>
+</body>
+</html>
