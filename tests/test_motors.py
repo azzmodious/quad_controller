@@ -71,7 +71,7 @@ def test_motor_policy():
     assert motor_policy(load_config(target="sitl", env={}))[0] is True
     hw = load_config(target="hardware", connection="/dev/ttyACM0", env={})
     allowed, reason = motor_policy(hw)
-    assert allowed is False and "allow_motor_test" in reason
+    assert allowed is False and "allow_motor_test" in reason and "Settings" in reason
 
 
 def test_params_read_and_write(tmp_path):

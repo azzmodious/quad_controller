@@ -19,6 +19,9 @@ never the real aircraft until Phase 5.
     GET  /api/motors        frame, motor layout, outputs, safety checks
     POST /api/motors        {"action": "ack|spin|stop|swap|set_spin|undo|profile|esc_*", ...}
                             (stop needs no sign-in, so it always works)
+    GET  /settings          the settings page
+    GET  /api/settings      editable settings, their saved and running values
+    POST /api/settings      {"action": "save", "values": {...}} or {"action": "restart"}
 
 POSTs to /api/ need the header ``X-QC-Request: 1``, which a page on another
 site cannot send without a CORS preflight that we never allow, and the
@@ -150,12 +153,14 @@ def create_app(
     controller=None,
     auth=None,
     motors=None,
+    settings=None,
 ) -> Starlette:
     read_only = controller is None or not controller.allowed
     info = {"version": __version__, "read_only": read_only, **(info or {})}
     period = 1.0 / max(0.5, min(rate_hz, 30.0))
     page = dashboard_page()
     motors_page = dashboard_page("motors.html")
+    settings_page = dashboard_page("settings.html")
     history = LinkHistory(link.watchdog)
     camera: dict[str, httpx.AsyncClient] = {}
 
@@ -353,6 +358,44 @@ def create_app(
         out["checks"] = motors.checks()
         return JSONResponse(out, headers=_NO_STORE)
 
+    async def settings_index(_request: Request) -> Response:
+        return Response(settings_page, media_type="text/html; charset=utf-8", headers=_NO_STORE)
+
+    async def settings_info(request: Request) -> Response:
+        if settings is None:
+            return _err(404, "settings are off")
+        if not signed_in(request):
+            return _err(401, "sign in first")
+        try:
+            doc = settings.describe()
+        except Exception as exc:  # a broken local.yaml should still show a message
+            return _err(500, f"could not read the config: {exc}")
+        return JSONResponse(doc, headers=_NO_STORE)
+
+    async def settings_action(request: Request) -> Response:
+        if settings is None:
+            return _err(404, "settings are off")
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        if not signed_in(request):
+            return _err(401, "sign in first")
+        try:
+            doc = await read_json(request)
+            action = doc.get("action")
+            if action == "save":
+                out = settings.save(doc.get("values"))
+            elif action == "restart":
+                settings.restart(armed=bool(link.state.heartbeat.armed))
+                out = {"restarting": True}
+            else:
+                raise ValueError(f"unknown action {action!r}")
+        except PermissionError as exc:
+            return _err(403, str(exc))
+        except ValueError as exc:
+            return _err(400, str(exc))
+        log.info("settings %s from %s", action, _client(request))
+        return JSONResponse({**out, **settings.describe()}, headers=_NO_STORE)
+
     async def camera_redirect(_request: Request) -> Response:
         return Response(status_code=301, headers={"Location": "/camera/"})
 
@@ -374,6 +417,9 @@ def create_app(
         Route("/api/login", login, methods=["POST"]),
         Route("/api/logout", logout, methods=["POST"]),
         Route("/api/command", command, methods=["POST"]),
+        Route("/settings", settings_index),
+        Route("/api/settings", settings_info),
+        Route("/api/settings", settings_action, methods=["POST"]),
         Route("/motors", motors_index),
         Route("/api/motors", motors_info),
         Route("/api/motors", motors_action, methods=["POST"]),

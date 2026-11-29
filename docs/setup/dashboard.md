@@ -12,7 +12,8 @@ The `quad-controller` service (`quadctl run`) serves a browser dashboard on
 - the round-trip time from your browser to the Pi (RTT)
 
 **Motor setup** in the top bar opens the Phase 4 motor wizard: see
-[motor-setup.md](motor-setup.md).
+[motor-setup.md](motor-setup.md). **Settings** changes configuration values from
+the browser: see [settings.md](settings.md).
 
 Watching needs no login. Sending commands needs the dashboard password, and
 commands only work against the simulator until Phase 5 passes (see below).

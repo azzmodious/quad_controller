@@ -42,17 +42,14 @@ tab or a dropped connection can't leave a motor running.
 
 ## Turning it on for the real quad
 
-Against SITL it always works. For the real aircraft, add this to
-`config/local.yaml` on the Pi and restart the service:
-
-```yaml
-safety:
-  allow_motor_test: true
-```
+Against SITL it always works. For the real aircraft, open **Settings** in the
+dashboard and turn on **Allow motor setup on the real quad**. It applies straight
+away, no restart. (It's `safety.allow_motor_test: true` in `config/local.yaml` if
+you'd rather edit the file; see [settings.md](settings.md).)
 
 This only enables the motor setup page; arming and flight commands stay locked until
-Phase 5. Limits live under `motors:` in `config/default.yaml` (`max_test_pct: 20`,
-`max_test_s: 3`).
+Phase 5. The limits (highest test throttle, longest spin) are on the Settings page
+too.
 
 Before each session:
 

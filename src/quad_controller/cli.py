@@ -172,9 +172,10 @@ async def _run(cfg: Config, args) -> int:
     started = time.monotonic()
     recorder = None
     web = None
+    settings = None
     async with link:
         if cfg.web.enabled and not args.no_web:
-            web = _start_web(cfg, args, link)
+            web, settings = _start_web(cfg, args, link, stop)
         if args.record is not None:
             path = _recording_path(cfg, args.record)
             recorder = Recorder(link, path, cfg.recorder.rate_hz, target=cfg.target.name)
@@ -203,19 +204,31 @@ async def _run(cfg: Config, args) -> int:
             if recorder is not None:
                 await recorder.stop()
     log_event(log, logging.INFO, "stopped", heartbeats=link.state.heartbeat.count)
+    if settings is not None and settings.restart_requested:
+        # Non-zero so systemd's Restart=on-failure starts us again with the new config.
+        log_event(log, logging.WARNING, "restarting_for_settings")
+        return RESTART_EXIT_CODE
     return 0
 
 
-def _start_web(cfg: Config, args, link):
+RESTART_EXIT_CODE = 75  # EX_TEMPFAIL
+
+
+def _start_web(cfg: Config, args, link, stop=None):
     from quad_controller.web import WebServer, create_app
 
     host = args.web_host or cfg.web.host
     port = args.web_port or cfg.web.port
     from quad_controller.auth import Auth
     from quad_controller.control import Controller, command_policy
+    from quad_controller.settings import SettingsManager
 
     allowed, reason = command_policy(cfg)
     link.commands.allow_flight_commands = allowed
+    motors = _motor_setup(cfg, link)
+    settings = SettingsManager(cfg, on_change=lambda new, keys: _apply_live(new, keys, motors))
+    if stop is not None:
+        settings.request_stop = stop.set
     app = create_app(
         link,
         info={"target": cfg.target.name, "connection": cfg.target.connection},
@@ -223,14 +236,28 @@ def _start_web(cfg: Config, args, link):
         camera_url=cfg.web.camera_url or None,
         controller=Controller(link, allowed=allowed, reason=reason),
         auth=Auth(cfg.web.password_file),
-        motors=_motor_setup(cfg, link),
+        motors=motors,
+        settings=settings,
     )
     server = WebServer(app, host, port)
     server.start()
     log_event(
         log, logging.INFO, "dashboard", url=f"http://{host}:{port}/", commands=allowed, why=reason
     )
-    return server
+    return server, settings
+
+
+def _apply_live(cfg: Config, keys: set[str], motors) -> None:
+    """Settings the Settings page changes without a restart."""
+    from quad_controller.motors import motor_policy
+
+    motors.allowed, motors.reason = motor_policy(cfg)
+    motors.max_test_pct = cfg.motors.max_test_pct
+    motors.max_test_s = cfg.motors.max_test_s
+    motors.default_test_pct = cfg.motors.default_test_pct
+    if "logging.level" in keys:
+        logging.getLogger().setLevel(cfg.logging.level.upper())
+    log_event(log, logging.INFO, "settings_applied", keys=sorted(keys))
 
 
 def _motor_setup(cfg: Config, link):
