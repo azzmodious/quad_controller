@@ -223,6 +223,7 @@ def _start_web(cfg: Config, args, link):
         camera_url=cfg.web.camera_url or None,
         controller=Controller(link, allowed=allowed, reason=reason),
         auth=Auth(cfg.web.password_file),
+        motors=_motor_setup(cfg, link),
     )
     server = WebServer(app, host, port)
     server.start()
@@ -230,6 +231,21 @@ def _start_web(cfg: Config, args, link):
         log, logging.INFO, "dashboard", url=f"http://{host}:{port}/", commands=allowed, why=reason
     )
     return server
+
+
+def _motor_setup(cfg: Config, link):
+    from quad_controller.motors import MotorSetup, ProfileStore, motor_policy
+
+    allowed, reason = motor_policy(cfg)
+    return MotorSetup(
+        link,
+        allowed=allowed,
+        reason=reason,
+        store=ProfileStore(cfg.motors.profile_file),
+        max_test_pct=cfg.motors.max_test_pct,
+        max_test_s=cfg.motors.max_test_s,
+        default_test_pct=cfg.motors.default_test_pct,
+    )
 
 
 def cmd_telemetry(cfg: Config, args) -> int:

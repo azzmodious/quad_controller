@@ -15,6 +15,10 @@ never the real aircraft until Phase 5.
     POST /api/login         {"password": ...} -> session cookie
     POST /api/logout
     POST /api/command       {"action": "arm|disarm|takeoff|land|rtl|mode", "mode", "alt_m"}
+    GET  /motors            the motor setup wizard (Phase 4)
+    GET  /api/motors        frame, motor layout, outputs, safety checks
+    POST /api/motors        {"action": "ack|spin|stop|swap|set_spin|undo|profile|esc_*", ...}
+                            (stop needs no sign-in, so it always works)
 
 POSTs to /api/ need the header ``X-QC-Request: 1``, which a page on another
 site cannot send without a CORS preflight that we never allow, and the
@@ -132,8 +136,8 @@ def _r(v: float | None) -> float | None:
     return None if v is None else round(v, 2)
 
 
-def dashboard_page() -> str:
-    return resources.files("quad_controller").joinpath("static/dashboard.html").read_text("utf-8")
+def dashboard_page(name: str = "dashboard.html") -> str:
+    return resources.files("quad_controller").joinpath(f"static/{name}").read_text("utf-8")
 
 
 def create_app(
@@ -145,11 +149,13 @@ def create_app(
     camera_transport: httpx.AsyncBaseTransport | None = None,
     controller=None,
     auth=None,
+    motors=None,
 ) -> Starlette:
     read_only = controller is None or not controller.allowed
     info = {"version": __version__, "read_only": read_only, **(info or {})}
     period = 1.0 / max(0.5, min(rate_hz, 30.0))
     page = dashboard_page()
+    motors_page = dashboard_page("motors.html")
     history = LinkHistory(link.watchdog)
     camera: dict[str, httpx.AsyncClient] = {}
 
@@ -311,6 +317,42 @@ def create_app(
             return _err(400, str(exc))
         return JSONResponse(outcome.as_dict(), headers=_NO_STORE)
 
+    async def motors_index(_request: Request) -> Response:
+        return Response(motors_page, media_type="text/html; charset=utf-8", headers=_NO_STORE)
+
+    async def motors_info(_request: Request) -> Response:
+        if motors is None:
+            return JSONResponse(
+                {"allowed": False, "reason": "motor setup is off", "connected": False},
+                headers=_NO_STORE,
+            )
+        doc = await motors.describe()
+        doc["checks"] = motors.checks()
+        return JSONResponse(doc, headers=_NO_STORE)
+
+    async def motors_action(request: Request) -> Response:
+        if motors is None:
+            return _err(404, "motor setup is off")
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        try:
+            doc = await read_json(request)
+        except ValueError as exc:
+            return _err(400, str(exc))
+        action = str(doc.get("action", ""))
+        # Stopping is always allowed, signed in or not.
+        if action != "stop" and not signed_in(request):
+            return _err(401, "sign in first")
+        try:
+            result = await motors.run(action, doc)
+        except PermissionError as exc:
+            return _err(403, str(exc))
+        except ValueError as exc:
+            return _err(400, str(exc))
+        out = result.as_dict()
+        out["checks"] = motors.checks()
+        return JSONResponse(out, headers=_NO_STORE)
+
     async def camera_redirect(_request: Request) -> Response:
         return Response(status_code=301, headers={"Location": "/camera/"})
 
@@ -332,6 +374,9 @@ def create_app(
         Route("/api/login", login, methods=["POST"]),
         Route("/api/logout", logout, methods=["POST"]),
         Route("/api/command", command, methods=["POST"]),
+        Route("/motors", motors_index),
+        Route("/api/motors", motors_info),
+        Route("/api/motors", motors_action, methods=["POST"]),
         WebSocketRoute("/ws", ws),
         Route("/camera", camera_redirect),
         Route("/camera/{path:path}", camera_proxy, methods=["GET", "HEAD", "POST"]),

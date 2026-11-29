@@ -84,6 +84,19 @@ class LoggingConfig:
 @dataclass(frozen=True)
 class SafetyConfig:
     allow_real_aircraft_arming: bool = False
+    # Phase 4 motor setup on the real aircraft (props off, on the bench). Never arms.
+    allow_motor_test: bool = False
+
+
+@dataclass(frozen=True)
+class MotorsConfig:
+    """Phase 4 motor setup wizard limits."""
+
+    max_test_pct: int = 20  # highest test throttle the page may ask for
+    max_test_s: float = 3.0  # longest single spin
+    default_test_pct: int = 7  # until the wizard measures your motors
+    # Per-drone notes: ESC calibration date and test speed.
+    profile_file: str = "~/.local/state/quad_controller/motor_setup.json"
 
 
 @dataclass(frozen=True)
@@ -108,6 +121,7 @@ class Config:
     recorder: RecorderConfig = field(default_factory=RecorderConfig)
     safety: SafetyConfig = field(default_factory=SafetyConfig)
     web: WebConfig = field(default_factory=WebConfig)
+    motors: MotorsConfig = field(default_factory=MotorsConfig)
     sources: tuple[str, ...] = ()
 
 
@@ -159,6 +173,17 @@ def _link_section(raw: dict[str, Any]) -> LinkConfig:
     return LinkConfig(**{**link.__dict__, "streams": rates})
 
 
+def _motors_section(raw: dict[str, Any]) -> MotorsConfig:
+    m = _section(raw, "motors", MotorsConfig)
+    if not 1 <= m.max_test_pct <= 30:
+        raise ConfigError("'motors.max_test_pct' must be 1 to 30")
+    if not 0.5 <= m.max_test_s <= 5:
+        raise ConfigError("'motors.max_test_s' must be 0.5 to 5")
+    if not 1 <= m.default_test_pct <= m.max_test_pct:
+        raise ConfigError("'motors.default_test_pct' must be 1 to max_test_pct")
+    return m
+
+
 def load_config(
     path: str | os.PathLike[str] | None = None,
     *,
@@ -204,5 +229,6 @@ def load_config(
         recorder=_section(raw, "recorder", RecorderConfig),
         safety=_section(raw, "safety", SafetyConfig),
         web=_section(raw, "web", WebConfig),
+        motors=_motors_section(raw),
         sources=tuple(sources),
     )
