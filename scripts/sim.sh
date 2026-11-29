@@ -24,7 +24,9 @@ if [[ "${1:-}" == "--build" ]]; then
       https://github.com/ArduPilot/ardupilot.git "$AP"
   fi
   sudo apt-get install -y --no-install-recommends g++ make git >/dev/null
-  "$PY/pip" install --quiet "empy==3.3.4" pexpect future
+  # ArduPilot's code generators need empy 3 and pkg_resources (gone from setuptools 81+,
+  # and not in a Python 3.12+ venv by default).
+  "$PY/pip" install --quiet "empy==3.3.4" pexpect future "setuptools<81"
   cd "$AP"
   export PATH="$PY:$PATH"   # waf needs the Python that has empy
   ./waf configure --board sitl
