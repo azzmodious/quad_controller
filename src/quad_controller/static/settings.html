@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drone01 settings</title>
+<style>
+:root { --bg:#0b0f14; --panel:#131a22; --panel2:#18212b; --line:#243140; --text:#e6edf3; --muted:#8b9bab; --dim:#5b6b7b;
+  --ok:#2ecc71; --warn:#f1c40f; --bad:#e74c3c; --info:#3fa7ff; --radius:12px; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px;
+  background: rgba(11,15,20,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; letter-spacing: .04em; }
+header h1 a { color: inherit; text-decoration: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px;
+  letter-spacing: .04em; background: var(--panel2); border: 1px solid var(--line); }
+.pill.tool { border-color: var(--info); color: #bfe0ff; }
+.spacer { flex: 1; }
+.btn { appearance: none; display: inline-block; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 14px;
+  border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.btn:hover:not(:disabled) { border-color: var(--info); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--info); border-color: var(--info); color: #04121f; font-weight: 700; }
+.btn.warn { background: #3a2a05; border-color: #6b4f0a; color: #ffd866; font-weight: 700; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+main { max-width: 860px; margin: 0 auto; padding: 16px 16px 110px; display: grid; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 16px; }
+.card h2 { margin: 10px 0 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.intro { color: var(--muted); margin: 0; }
+.intro code, .note code { background: #1d2731; padding: 1px 6px; border-radius: 4px; color: var(--text); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.card h2 + .row { border-top: 0; }
+.row b { display: block; font-weight: 600; }
+.row .help { color: var(--muted); font-size: 12px; }
+.tags { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #ffffff10; color: var(--muted); }
+.tag.live { background: #2ecc7122; color: #9fe3b9; } .tag.later { background: #3fa7ff22; color: #9cc9f5; }
+.tag.pending { background: #f1c40f22; color: #ffe39a; } .tag.changed { background: #3fa7ff; color: #04121f; }
+.ctl { display: flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.ctl input[type=number], .ctl select { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 7px 8px; font: inherit; width: 92px; text-align: right; }
+.ctl select { width: auto; text-align: left; }
+.ctl input:focus, .ctl select:focus { outline: 2px solid var(--info); outline-offset: 1px; }
+.ctl input.bad { border-color: var(--bad); }
+.ctl .unit { color: var(--muted); font-size: 12px; min-width: 22px; }
+.err { grid-column: 1 / -1; color: #ff8a80; font-size: 12px; }
+.err:empty { display: none; }
+.switch { position: relative; width: 50px; height: 28px; flex: none; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: #2a3542; border: 1px solid var(--line); cursor: pointer; transition: background .2s; }
+.switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #c9d6e2; transition: transform .2s; }
+.switch input:checked + span { background: var(--ok); border-color: var(--ok); }
+.switch input:checked + span::after { transform: translateX(22px); background: #fff; }
+.switch input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+.lockrow { opacity: .8; }
+.lockrow .val { color: var(--muted); font-size: 13px; text-align: right; }
+.note { border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 0 0 4px; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); }
+.note b { color: var(--text); }
+.note.warn { border-color: #6b4f0a; background: #2a2205; color: #ffe39a; } .note.warn b { color: #fff1c7; }
+.note.bad { border-color: #6b1f1f; background: #2a1212; color: #ffb3ab; }
+.note.good { border-color: #2c5a3a; background: #12241a; color: #b7e6c8; }
+.restart { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;
+  padding: 12px 16px; background: rgba(19,26,34,.97); border-top: 1px solid var(--info); transform: translateY(110%); transition: transform .2s; }
+.bar.show { transform: none; }
+.bar .what { color: var(--muted); font-size: 13px; }
+#msg { font-size: 13px; min-height: 1.2em; } #msg.ok { color: var(--ok); } #msg.bad { color: #ff8a80; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: min(360px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h3 { margin: 0 0 10px; font-size: 16px; }
+dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin: 6px 0 10px; }
+dialog .rowb { display: flex; gap: 8px; justify-content: flex-end; }
+#loginerr { color: #ff8a80; font-size: 13px; min-height: 1.2em; }
+@media (max-width: 600px) { .row { grid-template-columns: 1fr; } .ctl { justify-content: flex-start; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./">drone01</a></h1>
+  <span class="pill tool">SETTINGS</span>
+  <span class="spacer"></span>
+  <a class="btn sm" href="./">Dashboard</a>
+  <a class="btn sm" href="motors">Motor setup</a>
+  <button class="btn sm" id="signbtn" hidden>Sign in</button>
+</header>
+<main id="main"><div class="card"><p class="intro" style="padding:12px 0">Loading…</p></div></main>
+<div class="bar" id="bar"><span class="what" id="dirty"></span><button class="btn" id="discard">Discard</button><button class="btn primary" id="save">Save changes</button><span id="msg" role="status" aria-live="polite"></span></div>
+
+<dialog id="login">
+  <form method="dialog" id="loginform">
+    <h3>Sign in to change settings</h3>
+    <label for="pw" style="color:var(--muted);font-size:12px">Dashboard password</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <div id="loginerr"></div>
+    <div class="rowb"><button type="button" class="btn" id="logincancel">Cancel</button><button class="btn primary" id="loginok" value="ok">Sign in</button></div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let doc = null, sess = null, edits = {}, errors = {}, note = null;
+
+async function api(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify(body || {}) });
+  let d = {}; try { d = await r.json(); } catch (e) { /* empty */ }
+  return { status: r.status, doc: d };
+}
+async function loadSession() {
+  try { sess = await (await fetch('api/session', { cache: 'no-store' })).json(); } catch (e) { return; }
+  const sb = $('signbtn'); sb.hidden = !sess.login_enabled; sb.textContent = sess.signed_in ? 'Sign out' : 'Sign in';
+}
+async function load() {
+  await loadSession();
+  if (!sess || !sess.signed_in) { doc = null; render(); return; }
+  const r = await fetch('api/settings', { cache: 'no-store' });
+  if (r.status === 401) { doc = null; await loadSession(); render(); return; }
+  if (!r.ok) { let e = {}; try { e = await r.json(); } catch (x) { /* empty */ } note = ['bad', e.error || 'Could not load settings.']; doc = null; render(); return; }
+  doc = await r.json(); render();
+}
+const fmtVal = (s, v) => v === null || v === undefined ? '—' : s.kind === 'bool' ? (v ? 'on' : 'off') : v + (s.unit || '');
+function value(s) { return s.key in edits ? edits[s.key] : s.value; }
+
+function render() {
+  const main = $('main');
+  if (!sess || !sess.signed_in) {
+    main.innerHTML = `<div class="card"><h2>Settings</h2><p class="intro" style="padding:6px 0 14px">Sign in with the dashboard password to see and change settings.</p>
+      ${note ? `<div class="note ${note[0]}">${esc(note[1])}</div>` : ''}<p><button class="btn primary" id="si">Sign in</button></p></div>`;
+    $('si').onclick = openLogin; updateBar(); return;
+  }
+  if (!doc) { main.innerHTML = `<div class="card">${note ? `<div class="note ${note[0]}" style="margin:12px 0">${esc(note[1])}</div>` : ''}</div>`; return; }
+  const sections = [];
+  for (const s of doc.settings) { let g = sections.find(x => x.name === s.section); if (!g) sections.push(g = { name: s.section, items: [] }); g.items.push(s); }
+  let html = `<div class="card"><h2>Settings</h2><p class="intro" style="padding:4px 0 12px">Saved to <code>${esc(doc.file)}</code> on the Pi, the same file you could edit by hand. The old version is kept as <code>${esc(doc.file.split('/').pop())}.bak</code>.</p></div>`;
+  if (note) html += `<div class="note ${note[0]}">${esc(note[1])}</div>`;
+  if (doc.pending_restart.length) {
+    const labels = doc.pending_restart.map(k => (doc.settings.find(s => s.key === k) || { label: k }).label);
+    html += `<div class="note warn restart"><span><b>Waiting for a restart:</b> ${labels.map(esc).join(', ')}.</span>` +
+      (doc.can_restart ? `<button class="btn warn" id="restart">Restart service</button>` : `<span>Restart with <code>sudo systemctl restart quad-controller</code>.</span>`) + `</div>`;
+  }
+  for (const g of sections) {
+    html += `<div class="card"><h2>${esc(g.name)}</h2>`;
+    for (const s of g.items) {
+      const v = value(s), changed = s.key in edits, pending = !changed && doc.pending_restart.includes(s.key);
+      let ctl;
+      if (s.kind === 'bool') ctl = `<label class="switch"><input type="checkbox" data-key="${s.key}" ${v ? 'checked' : ''} aria-label="${esc(s.label)}"><span></span></label>`;
+      else if (s.kind === 'choice') ctl = `<select data-key="${s.key}" aria-label="${esc(s.label)}">${s.choices.map(c => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`;
+      else ctl = `<input type="number" class="num ${errors[s.key] ? 'bad' : ''}" data-key="${s.key}" value="${v ?? ''}" min="${s.min}" max="${s.max}" step="${s.step || 'any'}" aria-label="${esc(s.label)}"><span class="unit">${esc((s.unit || '').trim())}</span>`;
+      const tags = [`<span class="tag ${s.live ? 'live' : 'later'}">${s.live ? 'applies now' : 'after restart'}</span>`];
+      if (s.kind !== 'bool' && s.kind !== 'choice') tags.push(`<span class="tag">${s.min}–${s.max}${esc(s.unit || '')}</span>`);
+      if (changed) tags.push('<span class="tag changed">unsaved</span>');
+      if (pending) tags.push(`<span class="tag pending">running ${esc(fmtVal(s, s.running))}</span>`);
+      html += `<div class="row"><div><b>${esc(s.label)}</b><div class="help">${esc(s.help)}</div><div class="tags">${tags.join('')}</div></div>
+        <div class="ctl">${ctl}</div><div class="err" id="err-${s.key}">${esc(errors[s.key] || '')}</div></div>`;
+      if (s.key === 'safety.allow_motor_test' && v && (changed || s.value)) html += `<div class="note warn" style="margin-bottom:12px"><b>Props off</b> whenever you use motor setup. The wizard still asks for the props-off and at-the-quad check before anything spins.</div>`;
+    }
+    html += `</div>`;
+  }
+  html += `<div class="card"><h2>Only in the file</h2>` + Object.values(doc.locked).map(l =>
+    `<div class="row lockrow"><div><b>${esc(l.label)}</b><div class="help">${esc(l.why)}</div></div><div class="val num">${esc(typeof l.value === 'boolean' ? (l.value ? 'on' : 'off') : l.value)}</div></div>`).join('') + `</div>`;
+  main.innerHTML = html;
+  main.querySelectorAll('[data-key]').forEach(el => {
+    const ev = el.type === 'number' ? 'input' : 'change';
+    el.addEventListener(ev, () => edit(el));
+    if (el.type === 'number') el.addEventListener('change', () => render());
+  });
+  const rb = $('restart'); if (rb) rb.onclick = restart;
+  updateBar();
+}
+function edit(el) {
+  const s = doc.settings.find(x => x.key === el.dataset.key);
+  let v = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : el.value === '' ? NaN : +el.value;
+  delete errors[s.key];
+  if (typeof v === 'number') {
+    if (Number.isNaN(v)) errors[s.key] = 'Enter a number.';
+    else if (v < s.min || v > s.max) errors[s.key] = `Must be ${s.min} to ${s.max}${s.unit || ''}.`;
+    else if (s.kind === 'int' && v !== Math.round(v)) errors[s.key] = 'Must be a whole number.';
+  }
+  if (v === s.value) delete edits[s.key]; else edits[s.key] = v;
+  if (el.type !== 'number') render();
+  else { el.classList.toggle('bad', !!errors[s.key]); const e = document.getElementById('err-' + s.key); if (e) e.textContent = errors[s.key] || ''; updateBar(); }
+}
+function updateBar() {
+  const n = Object.keys(edits).length, bad = Object.keys(errors).length;
+  $('bar').classList.toggle('show', n > 0 || !!$('msg').textContent);
+  $('dirty').textContent = n ? `${n} unsaved change${n > 1 ? 's' : ''}` : '';
+  $('save').disabled = !n || bad > 0; $('discard').hidden = !n;
+  $('save').hidden = !n;
+}
+function say(text, ok) { const m = $('msg'); m.textContent = text || ''; m.className = ok === undefined ? '' : ok ? 'ok' : 'bad'; updateBar(); }
+$('discard').onclick = () => { edits = {}; errors = {}; say(''); render(); };
+$('save').onclick = async () => {
+  $('save').disabled = true; say('Saving…');
+  const { status, doc: d } = await api('api/settings', { action: 'save', values: edits });
+  if (status === 401) { await loadSession(); openLogin(); say('Signed out. Sign in again.', false); return; }
+  if (status !== 200) { say(d.error || ('Failed (' + status + ')'), false); $('save').disabled = false; return; }
+  doc = d; edits = {}; errors = {};
+  const parts = [];
+  if (d.live.length) parts.push('applied now');
+  if (d.restart.length) parts.push(`${d.restart.length} wait${d.restart.length > 1 ? '' : 's'} for a restart`);
+  note = null; say('Saved' + (parts.length ? ': ' + parts.join(', ') : '') + '.', true); render();
+  setTimeout(() => say(''), 4000);
+};
+async function restart() {
+  const b = $('restart'); b.disabled = true; b.textContent = 'Restarting…';
+  const { status, doc: d } = await api('api/settings', { action: 'restart' });
+  if (status !== 200) { note = ['bad', d.error || ('Restart failed (' + status + ')')]; render(); return; }
+  note = ['warn', 'Restarting the service. This page reloads when it is back (about 10 seconds).']; render();
+  await new Promise(r => setTimeout(r, 3000));
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch('healthz', { cache: 'no-store' }); if (r.ok) { note = ['good', 'Restarted with the new settings. Restarting signs everyone out, so sign in again to see them.']; await load(); return; } } catch (e) { /* not yet */ }
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  note = ['bad', 'The service did not come back within a minute. Check it over SSH: sudo systemctl status quad-controller']; render();
+}
+
+function openLogin() {
+  if (sess && !sess.password_set) { note = ['bad', 'No dashboard password yet. On the Pi run: quadctl set-password']; render(); return; }
+  $('loginerr').textContent = ''; $('pw').value = ''; $('login').showModal(); $('pw').focus();
+}
+$('signbtn').onclick = async () => { if (sess && sess.signed_in) { await api('api/logout'); await load(); } else openLogin(); };
+$('logincancel').onclick = () => $('login').close();
+$('loginform').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const { status, doc: d } = await api('api/login', { password: $('pw').value });
+  if (status === 200) { $('login').close(); note = null; await load(); }
+  else $('loginerr').textContent = d.error || ('Sign-in failed (' + status + ')');
+});
+window.addEventListener('beforeunload', e => { if (Object.keys(edits).length) { e.preventDefault(); e.returnValue = ''; } });
+load();
+</script>
+</body>
+</html>

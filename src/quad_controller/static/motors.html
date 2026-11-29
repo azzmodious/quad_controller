@@ -137,6 +137,7 @@ dialog .row { justify-content: flex-end; }
   <span class="spacer"></span>
   <span class="meta num" id="meta"></span>
   <a class="btn sm" href="./">Dashboard</a>
+  <a class="btn sm" href="settings">Settings</a>
   <button class="btn sm" id="signbtn" hidden>Sign in</button>
 </header>
 <main>
@@ -363,7 +364,7 @@ function renderSteps() {
 function render() {
   renderSteps();
   const lock = $('lock');
-  if (S.info && !S.info.allowed) { lock.hidden = false; lock.innerHTML = '<b>Locked.</b> ' + esc(S.info.reason) + '.'; } else lock.hidden = true;
+  if (S.info && !S.info.allowed) { lock.hidden = false; lock.innerHTML = '<b>Locked.</b> ' + esc(S.info.reason) + '. <a href="settings">Open Settings</a>'; } else lock.hidden = true;
   [stepFrame, stepSafety, stepEsc, stepSpeed, stepOrder, stepDir, stepReview][S.step]();
   bindSlides();
 }

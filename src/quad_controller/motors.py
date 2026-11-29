@@ -18,7 +18,7 @@ Everything here works with ArduCopter 3.6 (the Pixhawk's firmware) as well as 4.
 Safety (docs/PLAN.md, Phase 4): the dashboard password, a props-off and
 "I am at the aircraft" acknowledgement that expires, disarmed and landed,
 battery present, a throttle cap and a duration cap. On the real aircraft the
-whole tool is off unless ``safety.allow_motor_test`` is true in local.yaml.
+whole tool is off unless ``safety.allow_motor_test`` is true (Settings page or local.yaml).
 """
 
 from __future__ import annotations
@@ -99,8 +99,8 @@ def motor_policy(cfg: Config) -> tuple[bool, str]:
     if cfg.safety.allow_motor_test:
         return True, "real aircraft (safety.allow_motor_test is on)"
     return False, (
-        "motor setup is off for the real aircraft. Set safety.allow_motor_test: true "
-        "in config/local.yaml on the Pi to turn it on for bench work"
+        "motor setup is off for the real aircraft. Turn on 'Allow motor setup on the "
+        "real quad' in Settings (safety.allow_motor_test) for bench work"
     )
 
 
