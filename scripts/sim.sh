@@ -23,8 +23,14 @@ if [[ "${1:-}" == "--build" ]]; then
     git clone --depth 1 --branch Copter-4.5 --recurse-submodules --shallow-submodules \
       https://github.com/ArduPilot/ardupilot.git "$AP"
   fi
-  sudo apt-get install -y --no-install-recommends g++ make git >/dev/null
-  "$PY/pip" install --quiet "empy==3.3.4" pexpect future
+  if ! command -v g++ >/dev/null || ! command -v make >/dev/null; then
+    # sudo can't ask for a password in the background (nohup): fail instead of hanging.
+    sudo -n true 2>/dev/null || { echo "Run 'sudo -v' first so the build can install g++." >&2; exit 1; }
+    sudo apt-get install -y --no-install-recommends g++ make >/dev/null
+  fi
+  # ArduPilot's code generators need empy 3 and pkg_resources (gone from setuptools 81+,
+  # and not in a Python 3.12+ venv by default).
+  "$PY/pip" install --quiet "empy==3.3.4" pexpect future "setuptools<81"
   cd "$AP"
   export PATH="$PY:$PATH"   # waf needs the Python that has empy
   ./waf configure --board sitl
