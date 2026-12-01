@@ -53,7 +53,7 @@ tests/                 unit tests (fake autopilot) and SITL tests
 
 ## Setting up the real quad
 
-1. [Wire the Pi to TELEM2](docs/hardware/wiring.md)
+1. [Wire the Pi to TELEM2](docs/hardware/wiring.md) (kit build notes: [F450 kit](docs/hardware/f450-kit.md))
 2. [Set the Pixhawk params](docs/hardware/pixhawk-params.md)
 3. [Set up the Pi](docs/setup/pi-setup.md) and [record the firmware](docs/hardware/firmware.md)
 4. [Cloudflare Tunnel and Access](docs/setup/remote-access.md)
