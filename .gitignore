@@ -22,3 +22,7 @@ terrain/
 # Cloudflare tunnel credentials must never be committed
 *.json.cred
 deploy/cloudflared/*.json
+
+# Buzzer tunes written by the dashboard's buzzer editor
+config/tunes.yaml
+config/tunes.yaml.*

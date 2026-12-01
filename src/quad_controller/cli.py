@@ -220,6 +220,7 @@ def _start_web(cfg: Config, args, link, stop=None):
     host = args.web_host or cfg.web.host
     port = args.web_port or cfg.web.port
     from quad_controller.auth import Auth
+    from quad_controller.buzzer import Buzzer
     from quad_controller.control import Controller, command_policy
     from quad_controller.settings import SettingsManager
     from quad_controller.wiring import WiringGuide
@@ -240,6 +241,7 @@ def _start_web(cfg: Config, args, link, stop=None):
         motors=motors,
         settings=settings,
         wiring=WiringGuide(link, cfg.target.connection),
+        buzzer=Buzzer(link),
     )
     server = WebServer(app, host, port)
     server.start()

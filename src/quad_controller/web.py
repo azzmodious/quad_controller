@@ -25,6 +25,9 @@ never the real aircraft until Phase 5.
     GET  /wiring            the wiring guide (one Pixhawk connection per step)
     GET  /api/wiring        live verdict per wiring step
     POST /api/wiring        {"action": "tune|reset"} (tune plays a buzzer test; needs sign-in)
+    GET  /buzzer            the buzzer tune editor and event list (Phase 5b)
+    GET  /api/buzzer        tunes (with their MML), event bindings, switches
+    POST /api/buzzer        {"action": "play|stop|save|delete|bind|options", ...} (needs sign-in)
 
 POSTs to /api/ need the header ``X-QC-Request: 1``, which a page on another
 site cannot send without a CORS preflight that we never allow, and the
@@ -158,6 +161,7 @@ def create_app(
     motors=None,
     settings=None,
     wiring=None,
+    buzzer=None,
 ) -> Starlette:
     read_only = controller is None or not controller.allowed
     info = {"version": __version__, "read_only": read_only, **(info or {})}
@@ -166,6 +170,7 @@ def create_app(
     motors_page = dashboard_page("motors.html")
     settings_page = dashboard_page("settings.html")
     wiring_page = dashboard_page("wiring.html")
+    buzzer_page = dashboard_page("buzzer.html")
     history = LinkHistory(link.watchdog)
     camera: dict[str, httpx.AsyncClient] = {}
 
@@ -246,9 +251,9 @@ def create_app(
         origin = request.headers.get("origin")
         return not origin or origin.split("://", 1)[-1] == request.headers.get("host")
 
-    async def read_json(request: Request) -> dict:
+    async def read_json(request: Request, limit: int = 4096) -> dict:
         body = await request.body()
-        if len(body) > 4096:
+        if len(body) > limit:
             raise ValueError("body too large")
         doc = json.loads(body or b"{}")
         if not isinstance(doc, dict):
@@ -423,6 +428,35 @@ def create_app(
             return _err(400, str(exc))
         return JSONResponse({**out, **wiring.checks()}, headers=_NO_STORE)
 
+    async def buzzer_index(_request: Request) -> Response:
+        return Response(buzzer_page, media_type="text/html; charset=utf-8", headers=_NO_STORE)
+
+    async def buzzer_info(request: Request) -> Response:
+        if buzzer is None:
+            return _err(404, "buzzer tunes are off")
+        return JSONResponse(
+            {**buzzer.describe(), "signed_in": signed_in(request)}, headers=_NO_STORE
+        )
+
+    async def buzzer_action(request: Request) -> Response:
+        if buzzer is None:
+            return _err(404, "buzzer tunes are off")
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        if not signed_in(request):
+            return _err(401, "sign in first")
+        try:
+            doc = await read_json(request, limit=64 * 1024)
+            action = str(doc.get("action", ""))
+            out = buzzer.run(action, doc)
+        except ValueError as exc:
+            return _err(400, str(exc))
+        except OSError as exc:
+            return _err(500, f"could not save the tunes file: {exc}")
+        if action not in ("play", "stop"):
+            log.info("buzzer %s from %s", action, _client(request))
+        return JSONResponse({**out, **buzzer.describe(), "signed_in": True}, headers=_NO_STORE)
+
     async def camera_redirect(_request: Request) -> Response:
         return Response(status_code=301, headers={"Location": "/camera/"})
 
@@ -453,6 +487,9 @@ def create_app(
         Route("/wiring", wiring_index),
         Route("/api/wiring", wiring_info),
         Route("/api/wiring", wiring_action, methods=["POST"]),
+        Route("/buzzer", buzzer_index),
+        Route("/api/buzzer", buzzer_info),
+        Route("/api/buzzer", buzzer_action, methods=["POST"]),
         WebSocketRoute("/ws", ws),
         Route("/camera", camera_redirect),
         Route("/camera/{path:path}", camera_proxy, methods=["GET", "HEAD", "POST"]),
