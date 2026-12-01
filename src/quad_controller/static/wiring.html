@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drone01 wiring guide</title>
+<style>
+:root { --bg:#0b0f14; --panel:#131a22; --panel2:#18212b; --line:#243140; --text:#e6edf3; --muted:#8b9bab; --dim:#5b6b7b;
+  --ok:#2ecc71; --warn:#f1c40f; --bad:#e74c3c; --info:#3fa7ff; --radius:12px; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, Menlo, Consolas, monospace; }
+header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px;
+  background: rgba(11,15,20,.92); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; letter-spacing: .04em; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px;
+  letter-spacing: .04em; background: var(--panel2); border: 1px solid var(--line); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.pill.up .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.pill.up { border-color: var(--ok); } .pill.tool { border-color: var(--info); color: #bfe0ff; }
+.spacer { flex: 1; }
+.btn { appearance: none; display: inline-block; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 14px;
+  border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+.btn:hover:not(:disabled) { border-color: var(--info); } .btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--info); border-color: var(--info); color: #04121f; font-weight: 700; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+main { max-width: 1240px; margin: 0 auto; padding: 16px 16px 60px; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; min-width: 0; }
+.steps { display: grid; gap: 4px; align-content: start; }
+.steps h2 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.step { display: flex; gap: 10px; align-items: center; padding: 9px 10px; border-radius: 9px; color: var(--muted); border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.step .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; border: 1.5px solid var(--dim); flex: none; }
+.step.done { color: var(--text); } .step.done .n { background: var(--ok); border-color: var(--ok); color: #06210f; }
+.step.now { background: #14324f; color: #fff; } .step.now .n { border-color: var(--info); color: var(--info); }
+.step small { display: block; color: var(--dim); font-size: 11px; } .step.now small { color: #9cc9f5; }
+.groupl { margin: 10px 0 2px 10px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .08em; }
+.mini { display: none; gap: 6px; align-items: center; margin-bottom: 10px; color: var(--muted); font-size: 12px; }
+.mini i { height: 4px; flex: 1; border-radius: 2px; background: var(--line); } .mini i.d { background: var(--ok); } .mini i.n { background: var(--info); }
+.stage { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.stage > * { min-width: 0; }
+.board { background: radial-gradient(circle at 50% 45%, #17222e, #0f151c 70%); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
+.board svg { width: 100%; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; color: var(--muted); font-size: 12px; padding: 2px 0 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.q .kicker { color: var(--info); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.q h3 { margin: 2px 0 6px; font-size: 22px; line-height: 1.25; }
+.q p { margin: 0 0 12px; color: var(--muted); } .q p b { color: var(--text); }
+.plug { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin: 4px 0 14px; }
+.plug .end { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px; text-align: center; }
+.plug .end b { display: block; font-size: 15px; } .plug .end span { color: var(--muted); font-size: 12px; }
+.plug .end.port { border-color: var(--info); background: #0f2a44; } .plug .end.port span { color: #9cc9f5; }
+.plug .arrow { color: var(--info); font-size: 22px; font-weight: 800; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px;
+  background: var(--panel2); cursor: pointer; }
+.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--ok); flex: none; }
+.check b { display: block; } .check span { color: var(--muted); font-size: 12px; }
+.live { border: 1px solid #1f5c93; background: #0f2233; border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.live h4 { margin: 0 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #9cc9f5; display: flex; align-items: center; gap: 8px; }
+.live h4 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--info); animation: p 1.2s infinite; }
+@keyframes p { 50% { opacity: .25; } }
+.live.ok { border-color: #2c5a3a; background: #12241a; } .live.ok h4 { color: #9fe3b9; } .live.ok h4 .pulse { background: var(--ok); animation: none; }
+.lv { display: grid; grid-template-columns: auto 1fr auto; gap: 6px 10px; align-items: center; font-size: 13px; }
+.lv .s { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); } .lv .s.ok { background: var(--ok); } .lv .s.wait { background: var(--warn); }
+.lv .v { color: var(--muted); text-align: right; }
+.bars { display: grid; gap: 5px; margin-top: 6px; }
+.bar { display: grid; grid-template-columns: 70px 1fr 44px; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+.bar .t { height: 8px; border-radius: 4px; background: #1d2833; position: relative; overflow: hidden; }
+.bar .t i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--info); border-radius: 4px; transition: width .25s; }
+.note { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; color: var(--muted); margin-top: 12px; }
+.note b { color: var(--text); }
+.note.warn { border-color: #6b4f0a; background: #2a2205; color: #ffe39a; } .note.warn b { color: #fff1c7; }
+.pins { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; background: #0d1319; border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 8px 0 0; color: #c9d6e2; white-space: pre; overflow-x: auto; }
+.pins .hl { color: var(--info); font-weight: 700; } .pins .no { color: #ff8f84; }
+.nav { display: flex; gap: 8px; margin-top: 14px; justify-content: space-between; }
+.photo { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; margin-top: 10px; }
+.review { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; font-size: 13px; align-items: center; }
+.review .okt { color: var(--ok); font-weight: 700; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; padding: 12px; }
+  .stage { grid-template-columns: 1fr; }
+  .steps { display: none; } .mini { display: flex; }
+}
+/* SVG */
+.port rect.body { fill: #1f2a36; stroke: #3a4a5c; stroke-width: 1.5; }
+.port text { fill: #8b9bab; font: 600 10px system-ui, sans-serif; }
+.port.hl rect.body { fill: #0f2a44; stroke: var(--info); stroke-width: 2.5; filter: drop-shadow(0 0 6px rgba(63,167,255,.8)); }
+.port.hl text { fill: #cfe7ff; }
+.port.done rect.body { stroke: var(--ok); fill: #12241a; } .port.done text { fill: #9fe3b9; }
+.comp rect, .comp circle { fill: #18212b; stroke: #3a4a5c; stroke-width: 1.5; }
+.comp text { fill: #c9d6e2; font: 600 11px system-ui, sans-serif; }
+.comp { opacity: .35; } .comp.on { opacity: 1; } .comp.on rect, .comp.on circle { stroke: var(--info); }
+.comp.done { opacity: .85; } .comp.done rect, .comp.done circle { stroke: var(--ok); }
+.wire { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0; }
+.wire.on { opacity: 1; stroke: var(--info); stroke-dasharray: 8 6; animation: flow 1s linear infinite; }
+.wire.done { opacity: .8; stroke: var(--ok); }
+@keyframes flow { to { stroke-dashoffset: -14; } }
+
+.pill.lost { border-color: var(--bad); } .pill.lost .dot { background: var(--bad); box-shadow: none; }
+.hint { color: #c9d6e2; font-size: 13px; }
+.skip { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; padding: 4px; }
+.step.skipped .n { background: var(--panel2); color: var(--muted); }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: min(360px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h3 { margin: 0 0 10px; font-size: 16px; }
+dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin: 6px 0 10px; }
+#loginerr { color: #ff8a80; font-size: 13px; min-height: 1.2em; }
+.row { display: flex; gap: 8px; justify-content: flex-end; }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./" style="color:inherit;text-decoration:none">drone01</a></h1>
+  <span class="pill" id="linkpill"><span class="dot"></span><span id="linktxt">CONNECTING</span></span>
+  <span class="pill tool">WIRING GUIDE</span>
+  <span class="spacer"></span>
+  <a class="btn sm" href="./">Dashboard</a>
+  <a class="btn sm" href="motors">Motor setup</a>
+  <a class="btn sm" href="settings">Settings</a>
+</header>
+<main>
+  <nav class="card steps" id="steps" aria-label="Steps"></nav>
+  <section class="card">
+    <div class="mini" id="mini"></div>
+    <div class="stage">
+      <div class="board">
+        <svg viewBox="0 0 520 560" id="svg" role="img" aria-label="Pixhawk port map">
+          <!-- wires (drawn first) -->
+          <path class="wire" data-w="power" d="M70 500 C 110 500, 120 430, 150 430"/>
+          <path class="wire" data-w="esc" d="M260 40 L 260 120"/>
+          <path class="wire" data-w="switch" d="M60 150 C 100 150, 110 200, 150 200"/>
+          <path class="wire" data-w="buzzer" d="M60 230 C 100 230, 110 240, 150 240"/>
+          <path class="wire" data-w="gps" d="M460 470 C 420 470, 410 380, 370 380"/>
+          <path class="wire" data-w="i2c" d="M460 470 C 430 470, 420 340, 370 340"/>
+          <path class="wire" data-w="rc" d="M460 60 C 420 60, 380 90, 360 120"/>
+          <path class="wire" data-w="telem2" d="M60 330 C 100 330, 110 320, 150 320"/>
+          <!-- Pixhawk body -->
+          <rect x="150" y="120" width="220" height="360" rx="22" fill="#121a22" stroke="#3a4a5c" stroke-width="2"/>
+          <text x="295" y="198" text-anchor="middle" fill="#5b6b7b" font-size="22" font-weight="800" font-style="italic">pixhawk</text>
+          <text x="295" y="216" text-anchor="middle" fill="#3a4a5c" font-size="11">2.4.8 · arrow = forward</text>
+          <path d="M260 345 l -14 28 l 14 -8 l 14 8 z" fill="#2a3542"/>
+          <!-- top ports -->
+          <g class="port" data-p="esc"><rect class="body" x="185" y="128" width="120" height="22" rx="4"/><text x="245" y="143" text-anchor="middle">MAIN OUT 1-8</text></g>
+          <g class="port" data-p="rc"><rect class="body" x="312" y="128" width="50" height="22" rx="4"/><text x="337" y="143" text-anchor="middle">RC IN</text></g>
+          <!-- left ports -->
+          <g class="port" data-p="switch"><rect class="body" x="158" y="190" width="70" height="20" rx="4"/><text x="193" y="204" text-anchor="middle">SWITCH</text></g>
+          <g class="port" data-p="buzzer"><rect class="body" x="158" y="230" width="70" height="20" rx="4"/><text x="193" y="244" text-anchor="middle">BUZZER</text></g>
+          <g class="port" data-p="telem1"><rect class="body" x="158" y="270" width="70" height="20" rx="4"/><text x="193" y="284" text-anchor="middle">TELEM1</text></g>
+          <g class="port" data-p="telem2"><rect class="body" x="158" y="310" width="70" height="20" rx="4"/><text x="193" y="324" text-anchor="middle">TELEM2</text></g>
+          <g class="port" data-p="usb"><rect class="body" x="158" y="350" width="70" height="20" rx="4"/><text x="193" y="364" text-anchor="middle">USB</text></g>
+          <g class="port" data-p="power"><rect class="body" x="158" y="420" width="70" height="20" rx="4"/><text x="193" y="434" text-anchor="middle">POWER</text></g>
+          <!-- right ports -->
+          <g class="port" data-p="serial"><rect class="body" x="292" y="250" width="70" height="20" rx="4"/><text x="327" y="264" text-anchor="middle">SERIAL 4/5</text></g>
+          <g class="port" data-p="i2c"><rect class="body" x="292" y="330" width="70" height="20" rx="4"/><text x="327" y="344" text-anchor="middle">I2C</text></g>
+          <g class="port" data-p="gps"><rect class="body" x="292" y="370" width="70" height="20" rx="4"/><text x="327" y="384" text-anchor="middle">GPS</text></g>
+          <g class="port" data-p="can"><rect class="body" x="292" y="410" width="70" height="20" rx="4"/><text x="327" y="424" text-anchor="middle">CAN</text></g>
+          <!-- components -->
+          <g class="comp" data-c="esc"><rect x="170" y="8" width="180" height="32" rx="8"/><text x="260" y="29" text-anchor="middle">4 × ESC signal leads</text></g>
+          <g class="comp" data-c="rc"><rect x="410" y="40" width="100" height="40" rx="8"/><text x="460" y="58" text-anchor="middle">Receiver</text><text x="460" y="72" text-anchor="middle" style="font-size:9px;fill:#8b9bab">FS-iA6B</text></g>
+          <g class="comp" data-c="switch"><rect x="8" y="135" width="62" height="30" rx="8"/><text x="39" y="154" text-anchor="middle">Safety</text></g>
+          <g class="comp" data-c="buzzer"><circle cx="38" cy="230" r="22"/><text x="38" y="234" text-anchor="middle">Buzz</text></g>
+          <g class="comp" data-c="telem2"><rect x="8" y="305" width="62" height="50" rx="8"/><text x="39" y="327" text-anchor="middle">Pi 5</text><text x="39" y="342" text-anchor="middle" style="font-size:9px;fill:#8b9bab">GPIO 14/15</text></g>
+          <g class="comp" data-c="power"><rect x="8" y="480" width="70" height="40" rx="8"/><text x="43" y="498" text-anchor="middle">Power</text><text x="43" y="512" text-anchor="middle">module</text></g>
+          <g class="comp" data-c="gps"><circle cx="470" cy="470" r="36"/><text x="470" y="467" text-anchor="middle">GPS</text><text x="470" y="481" text-anchor="middle" style="font-size:9px;fill:#8b9bab">+ compass</text></g>
+        </svg>
+        <div class="legend"><span><i style="background:var(--info)"></i>plug in now</span><span><i style="background:var(--ok)"></i>done</span><span><i style="background:#3a4a5c"></i>not yet</span><span>Stylised, not to scale</span></div>
+      </div>
+      <div class="q" id="q"></div>
+    </div>
+  </section>
+</main>
+<dialog id="login">
+  <form method="dialog" id="loginform">
+    <h3>Sign in to play the buzzer</h3>
+    <label for="pw" style="color:var(--muted);font-size:12px">Dashboard password</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <div id="loginerr"></div>
+    <div class="row"><button type="button" class="btn" id="logincancel">Cancel</button><button class="btn primary" value="ok">Sign in</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+const STEPS = [
+  { id:'power', group:'Pixhawk', title:'Power module', sub:'POWER port',
+    from:['Power module','6-pin lead'], to:['POWER','left side, bottom'],
+    text:'Plug the power module\'s <b>6-pin lead</b> into <b>POWER</b>. Battery XT60 goes into the module, the module\'s other XT60 goes to the frame\'s power board. Then plug in the battery.',
+    checks:[['Props are off','Nothing in this guide spins a motor, but keep them off.'],['XT60s are red to red','Check polarity before the battery goes in.']],
+    live:'Plug in the battery' },
+  { id:'esc', group:'Pixhawk', title:'ESCs to MAIN OUT', sub:'MAIN OUT 1-4',
+    from:['ESC 1-4','signal leads'], to:['MAIN OUT 1-4','top edge'],
+    text:'ESC <b>n</b> goes to <b>MAIN OUT n</b>. Signal wire (white or yellow) on the <b>top</b> row, black on the bottom. Leave MAIN OUT 5-8 empty.',
+    checks:[['ESC 1 in MAIN OUT 1 … ESC 4 in MAIN OUT 4',''],['Signal wire on top','Upside-down plugs are the most common "motor won\'t spin" cause.']],
+    note:'The <a href="motors">motor setup wizard</a> confirms which motor is which and fixes spin direction, so this doesn\'t have to be perfect.',
+    live:'ESC beeps', confirm:'I heard the ESCs beep' },
+  { id:'switch', group:'Pixhawk', title:'Safety switch', sub:'SWITCH port',
+    from:['Safety switch','3-pin lead'], to:['SWITCH','left side'],
+    text:'Plug the <b>safety switch</b> into <b>SWITCH</b> and mount it where you can reach it with the props on. Then press and hold it for 2 seconds.',
+    checks:[['Switch is mounted, not dangling','']],
+    live:'Press the switch', confirm:'The switch light went solid' },
+  { id:'buzzer', group:'Pixhawk', title:'Buzzer', sub:'BUZZER port',
+    from:['Buzzer','2-pin lead'], to:['BUZZER','left side'],
+    text:'Plug the <b>buzzer</b> into <b>BUZZER</b>. Point it outward; it\'s how the quad talks to you.',
+    checks:[['Buzzer is fixed down','A loose buzzer rattles and sounds muffled.']],
+    live:'Play a tune', action:true, confirm:'I heard it' },
+  { id:'gps', group:'Pixhawk', title:'GPS + compass', sub:'GPS and I2C ports',
+    from:['GPS puck','6-pin + 4-pin'], to:['GPS + I2C','right side'],
+    text:'The puck has <b>two leads</b>: the 6-pin goes to <b>GPS</b>, the 4-pin to <b>I2C</b> (that\'s the compass). Mount it on the mast with the <b>arrow forward</b>.',
+    checks:[['Arrow on the puck points forward','Same way as the Pixhawk arrow.'],['Mast is up and locked','']],
+    note:'Indoors you\'ll see the GPS detected but no fix. That still counts as wired.',
+    live:'GPS and compass' },
+  { id:'rc', group:'Pixhawk', title:'RC receiver', sub:'RC IN port',
+    from:['FS-iA6B','PPM/CH1 lead'], to:['RC IN','top edge'],
+    text:'One 3-wire lead from the receiver\'s <b>PPM / CH1</b> pins to <b>RC IN</b>. Set the transmitter to PPM output first (System setup › RX setup › Output mode).',
+    checks:[['Transmitter on and bound','Bind light on the receiver is solid.'],['PPM output enabled','']],
+    live:'Move the sticks', bars:true },
+  { id:'telem2', group:'Raspberry Pi', title:'Pi to TELEM2', sub:'before first flight',
+    from:['Pi 5 header','pins 6, 8, 10'], to:['TELEM2','left side'],
+    text:'Only <b>three wires</b>: TX to RX, RX to TX, ground to ground. <b>Leave pin 1 (5 V) unconnected.</b> Then set the connection to <span class="num">/dev/ttyAMA0</span> in <span class="num">config/local.yaml</span>, restart, and unplug the USB cable.',
+    pins:true,
+    checks:[['TELEM2 pin 1 (5 V) is NOT connected',''],['Pi is powered from its own 5 V 5 A BEC','Not from the Pixhawk.'],['Wires can\'t reach the props','']],
+    note:'Full pinout and power notes: docs/hardware/wiring.md.',
+    live:'Link check', confirm:'Mark as done' },
+  { id:'review', group:'', title:'Review', sub:'all connections' },
+];
+const KEY = 'qc-wiring-v1';
+let S = { cur: 0, done: {}, data: null, sess: null, tuneMsg: '' };
+try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ cur: S.cur, done: S.done })); } catch (e) {} }
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const st = id => (S.data && S.data.steps && S.data.steps[id]) || null;
+
+function renderHeader() {
+  const d = S.data, p = $('#linkpill');
+  if (!d) { p.className = 'pill'; $('#linktxt').textContent = 'CONNECTING'; return; }
+  p.className = 'pill ' + (d.link_up ? 'up' : 'lost');
+  $('#linktxt').textContent = (d.link_up ? 'LINK UP' : 'NO LINK') + ' · ' + (d.usb ? 'USB' : d.connection);
+}
+function renderSteps() {
+  let h = '<h2>Wiring</h2>', g = null;
+  STEPS.forEach((s, i) => {
+    if (s.group !== g && s.group) h += `<div class="groupl">${s.group}</div>`; g = s.group;
+    const m = S.done[s.id]; const cls = i === S.cur ? 'now' : m === 'skip' ? 'skipped' : m ? 'done' : '';
+    const n = i !== S.cur && m ? (m === 'skip' ? '–' : '✓') : i + 1;
+    h += `<button class="step ${cls}" data-go="${i}"><span class="n">${n}</span><span>${s.title}<small>${s.sub}</small></span></button>`;
+  });
+  $('#steps').innerHTML = h;
+  $('#mini').innerHTML = `<span>Step ${S.cur + 1} of ${STEPS.length}</span>` + STEPS.map((s, i) => `<i class="${S.done[s.id] && S.done[s.id] !== 'skip' ? 'd' : i === S.cur ? 'n' : ''}"></i>`).join('');
+}
+function renderSvg() {
+  const id = STEPS[S.cur].id, ports = { esc:['esc'], gps:['gps','i2c'] };
+  const owner = k => STEPS.findIndex(s => (ports[s.id] || [s.id]).includes(k));
+  const isDone = i => !!(i >= 0 && S.done[STEPS[i].id] && S.done[STEPS[i].id] !== 'skip');
+  document.querySelectorAll('.port').forEach(p => { const o = owner(p.dataset.p); p.classList.toggle('hl', o === S.cur); p.classList.toggle('done', o !== S.cur && isDone(o)); });
+  document.querySelectorAll('.comp').forEach(c => { const o = STEPS.findIndex(s => s.id === c.dataset.c); c.classList.toggle('on', o === S.cur); c.classList.toggle('done', o !== S.cur && isDone(o)); });
+  document.querySelectorAll('.wire').forEach(w => { const k = w.dataset.w === 'i2c' ? 'gps' : w.dataset.w; const o = STEPS.findIndex(s => s.id === k); w.classList.toggle('on', o === S.cur); w.classList.toggle('done', o !== S.cur && isDone(o)); });
+}
+function liveBox(s) {
+  const c = st(s.id);
+  if (!S.data) return `<div class="live"><h4><span class="pulse"></span>Live check · ${s.live}</h4><div class="lv"><span class="s wait"></span><span>Connecting to drone01…</span><span></span></div></div>`;
+  const ok = c && c.ok;
+  const rows = c && c.rows.length ? c.rows.map(r => `<span class="s ${ok ? 'ok' : 'wait'}"></span><span>${esc(r[0])}</span><span class="v num">${esc(r[1])}</span>`).join('') : '';
+  const hint = c && c.hint ? `<span class="s ${ok ? 'ok' : 'wait'}"></span><span class="hint">${esc(c.hint)}</span><span></span>` : '';
+  const act = s.action ? `<div style="margin-bottom:8px"><button class="btn sm" data-tune>Play test tune</button> <span class="meta" style="color:var(--muted);font-size:12px">${esc(S.tuneMsg)}</span></div>` : '';
+  let bars = '';
+  if (s.bars) {
+    const names = ['Roll','Pitch','Throttle','Yaw','CH5 mode','CH6','CH7 RTL','CH8'];
+    const ch = S.data.rc || [];
+    bars = `<div class="bars">${names.slice(0, Math.max(6, Math.min(ch.length, 8))).map((n, i) => { const v = ch[i] || 0; const w = v ? Math.max(0, Math.min(100, (v - 1000) / 10)) : 0;
+      return `<div class="bar"><span>${n}</span><span class="t"><i style="width:${w}%"></i></span><span class="num">${v || '–'}</span></div>`; }).join('')}</div>
+      <div class="note" style="margin-top:8px">Failsafe check: turn the transmitter off. Throttle should drop <b>below 975</b> (now <span class="num">${ch[2] || '–'}</span>).</div>`;
+  }
+  return `<div class="live ${ok ? 'ok' : ''}"><h4><span class="pulse"></span>${ok ? 'Confirmed by the Pixhawk' : 'Live check · ' + s.live}</h4>${act}<div class="lv">${rows}${hint}</div>${bars}</div>`;
+}
+function renderQ() {
+  const s = STEPS[S.cur];
+  if (s.id === 'review') {
+    const list = STEPS.slice(0, -1).map(x => { const m = S.done[x.id];
+      const mark = m === 'live' ? '<span class="okt">✓</span>' : m === 'you' ? '<span class="okt" style="color:var(--info)">✓</span>' : m === 'skip' ? '<span style="color:var(--warn)">–</span>' : '<span style="color:var(--dim)">·</span>';
+      const how = m === 'live' ? 'seen by the Pixhawk' : m === 'you' ? 'confirmed by you' : m === 'skip' ? 'skipped' : 'not done';
+      return `${mark}<span>${x.title}</span><span class="num" style="color:var(--muted)">${how}</span>`; }).join('');
+    $('#q').innerHTML = `<div class="kicker">Review</div><h3>Wiring summary</h3>
+      <p>Green ticks were confirmed by what the Pixhawk reported; blue ones you confirmed yourself.</p>
+      <div class="review">${list}</div>
+      <div class="note"><b>Take a photo</b> of the wiring and keep it with your notes. <b>Next:</b> motor setup (props off) to confirm motor order and spin direction.</div>
+      <div class="nav"><span><button class="btn" data-go="${S.cur - 1}">Back</button> <button class="skip" data-restart>Start over</button></span><a class="btn primary" href="motors">Open motor setup</a></div>`;
+    return;
+  }
+  const c = st(s.id); const ok = !!(c && c.ok); const manual = !!(s.confirm && (!c || c.manual));
+  const pins = s.pins ? `<div class="pins">Pi 5 header            Pixhawk TELEM2
+ (6)  GND        <span class="hl">────</span>  pin 6  GND
+ (8)  GPIO14 TX  <span class="hl">────</span>  pin 3  RX
+ (10) GPIO15 RX  <span class="hl">────</span>  pin 2  TX
+                       <span class="no">pin 1  5V   ✕ leave empty</span></div>` : '';
+  $('#q').innerHTML = `<div class="kicker">Step ${S.cur + 1} · ${s.group}</div><h3>${s.title}</h3>
+    <div class="plug"><div class="end"><b>${s.from[0]}</b><span>${s.from[1]}</span></div><div class="arrow">→</div><div class="end port"><b>${s.to[0]}</b><span>${s.to[1]}</span></div></div>
+    <p>${s.text}</p>${pins}
+    ${s.checks.map(x => `<label class="check"><input type="checkbox"><span><b>${x[0]}</b>${x[1] ? `<span>${x[1]}</span>` : ''}</span></label>`).join('')}
+    ${s.note ? `<div class="note">${s.note}</div>` : ''}
+    <div id="livebox">${liveBox(s)}</div>
+    <div class="nav"><span><button class="btn" data-go="${S.cur - 1}" ${S.cur === 0 ? 'disabled' : ''}>Back</button> <button class="skip" data-skip>Skip for now</button></span>
+      <span>${manual ? `<button class="btn" data-confirm>${s.confirm}</button> ` : ''}<button class="btn primary" data-next ${ok ? '' : 'disabled'}>Wired, next</button></span></div>`;
+}
+function render() { renderHeader(); renderSteps(); renderSvg(); renderQ(); }
+function go(i) { if (i < 0 || i >= STEPS.length) return; S.cur = i; S.tuneMsg = ''; save(); render(); }
+function mark(how) { S.done[STEPS[S.cur].id] = how; save(); go(S.cur + 1); }
+
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.go !== undefined) go(+t.dataset.go);
+  else if (t.hasAttribute('data-next')) mark('live');
+  else if (t.hasAttribute('data-confirm')) mark('you');
+  else if (t.hasAttribute('data-skip')) mark('skip');
+  else if (t.hasAttribute('data-restart')) { S.done = {}; await post({ action: 'reset' }).catch(() => {}); go(0); }
+  else if (t.hasAttribute('data-tune')) tune();
+});
+async function post(body) {
+  const r = await fetch('api/wiring', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) { const err = new Error(d.error || r.statusText); err.status = r.status; throw err; } return d;
+}
+async function tune() {
+  try { await post({ action: 'tune' }); S.tuneMsg = 'Sent. Did you hear it?'; }
+  catch (e) { if (e.status === 401) return login(tune); S.tuneMsg = e.message; }
+  renderQ();
+}
+function login(then) {
+  const dlg = $('#login'); $('#loginerr').textContent = ''; dlg.showModal();
+  $('#loginform').onsubmit = async ev => { ev.preventDefault();
+    const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify({ password: $('#pw').value }) });
+    if (r.ok) { dlg.close(); $('#pw').value = ''; then(); } else { const d = await r.json().catch(() => ({})); $('#loginerr').textContent = d.error || 'sign-in failed'; } };
+  $('#logincancel').onclick = () => dlg.close();
+}
+async function poll() {
+  try { S.data = await (await fetch('api/wiring', { cache: 'no-store' })).json(); if (S.data.error) S.data = null; } catch (e) { S.data = null; }
+  renderHeader();
+  const s = STEPS[S.cur];
+  if (s.id !== 'review') {
+    const box = $('#livebox'); if (box) box.innerHTML = liveBox(s);
+    const c = st(s.id); const nx = document.querySelector('[data-next]'); if (nx) nx.disabled = !(c && c.ok);
+  }
+}
+render(); poll(); setInterval(poll, 400);
+</script>
+</body>
+</html>

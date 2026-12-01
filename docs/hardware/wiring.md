@@ -53,4 +53,6 @@ TX always goes to RX. If you get no heartbeat later, swapping pins 8 and 10 is t
 - [ ] Wires are strain-relieved and cannot reach the props.
 - [ ] Take a photo of the wiring and keep it with your notes.
 
+Building the frame itself? See the [F450 kit notes](f450-kit.md).
+
 Next: [Pixhawk params](pixhawk-params.md), then [Pi setup](../setup/pi-setup.md).

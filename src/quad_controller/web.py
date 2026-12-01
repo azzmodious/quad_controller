@@ -22,6 +22,9 @@ never the real aircraft until Phase 5.
     GET  /settings          the settings page
     GET  /api/settings      editable settings, their saved and running values
     POST /api/settings      {"action": "save", "values": {...}} or {"action": "restart"}
+    GET  /wiring            the wiring guide (one Pixhawk connection per step)
+    GET  /api/wiring        live verdict per wiring step
+    POST /api/wiring        {"action": "tune|reset"} (tune plays a buzzer test; needs sign-in)
 
 POSTs to /api/ need the header ``X-QC-Request: 1``, which a page on another
 site cannot send without a CORS preflight that we never allow, and the
@@ -154,6 +157,7 @@ def create_app(
     auth=None,
     motors=None,
     settings=None,
+    wiring=None,
 ) -> Starlette:
     read_only = controller is None or not controller.allowed
     info = {"version": __version__, "read_only": read_only, **(info or {})}
@@ -161,6 +165,7 @@ def create_app(
     page = dashboard_page()
     motors_page = dashboard_page("motors.html")
     settings_page = dashboard_page("settings.html")
+    wiring_page = dashboard_page("wiring.html")
     history = LinkHistory(link.watchdog)
     camera: dict[str, httpx.AsyncClient] = {}
 
@@ -396,6 +401,28 @@ def create_app(
         log.info("settings %s from %s", action, _client(request))
         return JSONResponse({**out, **settings.describe()}, headers=_NO_STORE)
 
+    async def wiring_index(_request: Request) -> Response:
+        return Response(wiring_page, media_type="text/html; charset=utf-8", headers=_NO_STORE)
+
+    async def wiring_info(_request: Request) -> Response:
+        if wiring is None:
+            return _err(404, "wiring guide is off")
+        return JSONResponse(wiring.checks(), headers=_NO_STORE)
+
+    async def wiring_action(request: Request) -> Response:
+        if wiring is None:
+            return _err(404, "wiring guide is off")
+        if not same_site_post(request):
+            return _err(403, "missing X-QC-Request header or cross-site request")
+        if not signed_in(request):
+            return _err(401, "sign in first")
+        try:
+            doc = await read_json(request)
+            out = wiring.run(str(doc.get("action", "")))
+        except ValueError as exc:
+            return _err(400, str(exc))
+        return JSONResponse({**out, **wiring.checks()}, headers=_NO_STORE)
+
     async def camera_redirect(_request: Request) -> Response:
         return Response(status_code=301, headers={"Location": "/camera/"})
 
@@ -423,6 +450,9 @@ def create_app(
         Route("/motors", motors_index),
         Route("/api/motors", motors_info),
         Route("/api/motors", motors_action, methods=["POST"]),
+        Route("/wiring", wiring_index),
+        Route("/api/wiring", wiring_info),
+        Route("/api/wiring", wiring_action, methods=["POST"]),
         WebSocketRoute("/ws", ws),
         Route("/camera", camera_redirect),
         Route("/camera/{path:path}", camera_proxy, methods=["GET", "HEAD", "POST"]),
