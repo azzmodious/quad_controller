@@ -183,6 +183,8 @@ You reach the Pi only through Cloudflare; the Pi commands the Pixhawk over MAVLi
 
 **Mock-up.** Interactive page and screenshots in the project files under `buzzer-editor/` (settings card, editor, event list, phone, a long tune sent in parts).
 
+**Built** as `/buzzer` (linked from a Buzzer card on `/settings`): see [docs/setup/buzzer.md](setup/buzzer.md). Code in `src/quad_controller/buzzer.py`; tunes and bindings live in `config/tunes.yaml` on the Pi.
+
 **How it works on ArduCopter 3.6.12 (checked in the Copter-3.6 source).**
 
 - The Pi sends MAVLink `PLAY_TUNE` with a tune string in MML (the QBasic PLAY language: `MFT120L16O4F#B8>D8.`). 3.6 handles it in `AP_ToneAlarm::handle_play_tune` with its MML player: notes, sharps and flats, lengths, dots, rests, tempo, octave, and foreground or background mode.

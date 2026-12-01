@@ -74,6 +74,12 @@ dialog h3 { margin: 0 0 10px; font-size: 16px; }
 dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin: 6px 0 10px; }
 dialog .rowb { display: flex; gap: 8px; justify-content: flex-end; }
 #loginerr { color: #ff8a80; font-size: 13px; min-height: 1.2em; }
+.buzz { border-color: #1e5a8f; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--info); display: inline-block; }
+.stack { display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+@media (max-width: 600px) { .stack { align-items: flex-start; } }
 @media (max-width: 600px) { .row { grid-template-columns: 1fr; } .ctl { justify-content: flex-start; } }
 </style>
 </head>
@@ -84,6 +90,7 @@ dialog .rowb { display: flex; gap: 8px; justify-content: flex-end; }
   <span class="spacer"></span>
   <a class="btn sm" href="./">Dashboard</a>
   <a class="btn sm" href="wiring">Wiring</a>
+  <a class="btn sm" href="buzzer">Buzzer</a>
   <a class="btn sm" href="motors">Motor setup</a>
   <button class="btn sm" id="signbtn" hidden>Sign in</button>
 </header>
@@ -104,7 +111,7 @@ dialog .rowb { display: flex; gap: 8px; justify-content: flex-end; }
 'use strict';
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-let doc = null, sess = null, edits = {}, errors = {}, note = null;
+let doc = null, sess = null, edits = {}, errors = {}, note = null, buzz = null;
 
 async function api(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify(body || {}) });
@@ -121,7 +128,21 @@ async function load() {
   const r = await fetch('api/settings', { cache: 'no-store' });
   if (r.status === 401) { doc = null; await loadSession(); render(); return; }
   if (!r.ok) { let e = {}; try { e = await r.json(); } catch (x) { /* empty */ } note = ['bad', e.error || 'Could not load settings.']; doc = null; render(); return; }
-  doc = await r.json(); render();
+  doc = await r.json();
+  try { const b = await fetch('api/buzzer', { cache: 'no-store' }); buzz = b.ok ? await b.json() : null; } catch (e) { buzz = null; }
+  render();
+}
+function buzzerCard() {
+  if (!buzz) return '';
+  const sw = (k, label, help) => `<div class="row"><div><b>${label}</b><div class="help">${help}</div><div class="tags"><span class="tag live">applies now</span></div></div>
+    <div class="ctl"><label class="switch"><input type="checkbox" data-buzz="${k}" ${buzz[k] ? 'checked' : ''} aria-label="${label}"><span></span></label></div></div>`;
+  const bound = buzz.events.filter(e => e.tune).length + buzz.modes.filter(m => m.tune).length;
+  const chips = buzz.tunes.map(t => `<a class="chip" href="buzzer?tune=${encodeURIComponent(t.id)}"><i></i>${esc(t.name)}</a>`).join('');
+  return `<div class="card buzz"><h2>Buzzer</h2>` +
+    sw('enabled', 'Play my tunes on the quad', "The Pi sends your tunes to the Pixhawk buzzer when an assigned event happens. ArduPilot's own warning beeps always stay on.") +
+    sw('quiet_while_armed', 'Quiet while armed', "Only play tunes on the ground, so ArduPilot's in-flight warnings are easy to hear.") +
+    `<div class="row"><div><b>Tunes</b><div class="help">${buzz.tunes.length} tune${buzz.tunes.length === 1 ? '' : 's'} saved · ${bound ? `assigned to ${bound} event${bound === 1 ? '' : 's'}` : 'no events assigned yet, so the quad sounds stock'}</div><div class="chips">${chips}</div></div>
+     <div class="stack"><a class="btn primary" href="buzzer">Open buzzer editor</a><a class="btn sm" href="buzzer#events">Assign to events</a></div></div></div>`;
 }
 const fmtVal = (s, v) => v === null || v === undefined ? '—' : s.kind === 'bool' ? (v ? 'on' : 'off') : v + (s.unit || '');
 function value(s) { return s.key in edits ? edits[s.key] : s.value; }
@@ -138,6 +159,7 @@ function render() {
   for (const s of doc.settings) { let g = sections.find(x => x.name === s.section); if (!g) sections.push(g = { name: s.section, items: [] }); g.items.push(s); }
   let html = `<div class="card"><h2>Settings</h2><p class="intro" style="padding:4px 0 12px">Saved to <code>${esc(doc.file)}</code> on the Pi, the same file you could edit by hand. The old version is kept as <code>${esc(doc.file.split('/').pop())}.bak</code>.</p></div>`;
   if (note) html += `<div class="note ${note[0]}">${esc(note[1])}</div>`;
+  html += buzzerCard();
   if (doc.pending_restart.length) {
     const labels = doc.pending_restart.map(k => (doc.settings.find(s => s.key === k) || { label: k }).label);
     html += `<div class="note warn restart"><span><b>Waiting for a restart:</b> ${labels.map(esc).join(', ')}.</span>` +
@@ -170,6 +192,11 @@ function render() {
     if (el.type === 'number') el.addEventListener('change', () => render());
   });
   const rb = $('restart'); if (rb) rb.onclick = restart;
+  main.querySelectorAll('[data-buzz]').forEach(el => el.addEventListener('change', async () => {
+    const { status, doc: d } = await api('api/buzzer', { action: 'options', values: { [el.dataset.buzz]: el.checked } });
+    if (status === 200) { buzz = d; say('Saved: applies now.', true); setTimeout(() => say(''), 3000); }
+    else { el.checked = !el.checked; say(d.error || ('Failed (' + status + ')'), false); }
+  }));
   updateBar();
 }
 function edit(el) {

@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drone01 buzzer</title>
+<style>
+:root { --bg:#0b0f14; --panel:#131a22; --panel2:#18212b; --line:#243140; --text:#e6edf3; --muted:#8b9bab; --dim:#5b6b7b;
+  --ok:#2ecc71; --warn:#f1c40f; --bad:#e74c3c; --info:#3fa7ff; --note:#3fa7ff; --radius:12px; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.num, code { font-variant-numeric: tabular-nums; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+header { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px;
+  background: rgba(11,15,20,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0 6px 0 0; letter-spacing: .04em; }
+header h1 a { color: inherit; text-decoration: none; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 12px;
+  letter-spacing: .04em; background: var(--panel2); border: 1px solid var(--line); }
+.pill.tool { border-color: var(--info); color: #bfe0ff; }
+.pill::before { content:''; width:7px; height:7px; border-radius:50%; background: var(--dim); }
+.pill.tool::before { display: none; }
+.pill.ok { border-color: #2c7a4b; color: #9fe3b9; } .pill.ok::before { background: var(--ok); }
+.pill.bad { border-color: #6b1f1f; color: #ffb3ab; } .pill.bad::before { background: var(--bad); }
+.spacer { flex: 1; }
+.btn { appearance: none; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 14px;
+  border-radius: 8px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--info); }
+.btn:disabled { opacity: .4; cursor: not-allowed; }
+.btn.primary { background: var(--info); border-color: var(--info); color: #04121f; font-weight: 700; }
+.btn.danger { color: #ffb3ab; }
+.btn.sm { padding: 4px 10px; font-size: 12px; }
+.btn.on { border-color: var(--info); background: #0f2a44; color: #cfe7ff; }
+.tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.tabs a { padding: 5px 12px; font-size: 12px; color: var(--muted); text-decoration: none; background: var(--panel2); border-right: 1px solid var(--line); }
+.tabs a:last-child { border-right: 0; }
+.tabs a.on { background: #0f2a44; color: #cfe7ff; font-weight: 700; }
+main { max-width: 1240px; margin: 0 auto; padding: 16px 16px 40px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 16px; }
+.card h2 { margin: 10px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+.row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.card h2 + .row, .card h2 + p + .row { border-top: 0; }
+.row b { display: block; font-weight: 600; }
+.help { color: var(--muted); font-size: 12px; }
+.tags { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #ffffff10; color: var(--muted); }
+.tag.live { background: #2ecc7122; color: #9fe3b9; } .tag.later { background: #3fa7ff22; color: #9cc9f5; }
+.tag.pending { background: #f1c40f22; color: #ffe39a; } .tag.fc { background: #e74c3c22; color: #ffb3ab; }
+.note { border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 8px 0; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); }
+.note b { color: var(--text); }
+.note.warn { border-color: #6b4f0a; background: #2a2205; color: #ffe39a; } .note.warn b { color: #fff1c7; }
+.note.bad { border-color: #6b1f1f; background: #2a1212; color: #ffb3ab; }
+.switch { position: relative; width: 50px; height: 28px; flex: none; display: inline-block; }
+.switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+.switch span { position: absolute; inset: 0; border-radius: 999px; background: #2a3542; border: 1px solid var(--line); cursor: pointer; transition: background .2s; }
+.switch span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #c9d6e2; transition: transform .2s; }
+.switch input:checked + span { background: var(--ok); border-color: var(--ok); }
+.switch input:checked + span::after { transform: translateX(22px); background: #fff; }
+.switch input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+select, input[type=text] { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; font: inherit; }
+.footnote { color: var(--dim); font-size: 12px; margin-top: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line); }
+.chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--note); display: inline-block; }
+
+/* editor */
+.ed { display: grid; grid-template-columns: 240px minmax(0,1fr); gap: 16px; align-items: start; }
+.side { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
+.side h3 { margin: 0 0 10px; font-size: 12px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+.tl { display: grid; gap: 6px; }
+.ti { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; background: none; color: inherit; font: inherit; text-align: left; }
+.ti:hover { background: var(--panel2); }
+.ti.sel { background: #0f2a44; border-color: #1e5a8f; }
+.ti .ic { width: 34px; height: 34px; border-radius: 8px; background: var(--panel2); display: grid; place-items: center; border: 1px solid var(--line); }
+.ti b { display: block; font-size: 13px; font-weight: 600; }
+.ti small { color: var(--muted); font-size: 11px; }
+.mini { display: flex; align-items: flex-end; gap: 1px; height: 18px; }
+.mini span { width: 3px; background: var(--note); border-radius: 1px; }
+.mainp { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+.titlebar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.titlebar input { font-size: 18px; font-weight: 700; background: transparent; border: 1px solid transparent; padding: 4px 6px; margin-left: -6px; min-width: 0; flex: 1 1 240px; }
+.titlebar input:hover, .titlebar input:focus { border-color: var(--line); outline: none; }
+.usedfor { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 12px; }
+.usedfor a { color: var(--info); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.group { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.group label { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.seg button { flex: none; }
+.seg button { appearance: none; border: 0; background: var(--panel2); color: var(--muted); font: inherit; font-size: 12px; padding: 6px 9px; cursor: pointer; border-right: 1px solid var(--line); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: #0f2a44; color: #cfe7ff; font-weight: 700; }
+input[type=range] { accent-color: var(--info); width: 110px; }
+.rollwrap { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: 470px; background: #0e141b; }
+.roll { display: grid; grid-template-columns: 52px auto; position: relative; width: max-content; }
+.keys { position: sticky; left: 0; z-index: 3; background: #0e141b; border-right: 1px solid var(--line); }
+.key { height: 15px; font-size: 9.5px; line-height: 15px; padding-left: 6px; color: var(--dim); border-bottom: 1px solid #ffffff08; cursor: pointer; user-select: none; }
+.key.black { background: #070a0e; color: #4a5866; }
+.key.c { color: var(--muted); font-weight: 700; border-bottom-color: #ffffff1a; }
+.key.hi { color: #cfe7ff; background: #0f2a44; }
+.grid { position: relative; }
+.ruler { height: 20px; position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.ruler span { position: absolute; top: 3px; font-size: 10px; color: var(--muted); }
+.cells { position: relative; cursor: crosshair; touch-action: pan-x pan-y; }
+.lane { height: 15px; border-bottom: 1px solid #ffffff06; }
+.lane.black { background: #ffffff04; }
+.vline { position: absolute; top: 0; bottom: 0; width: 1px; background: #ffffff07; pointer-events: none; }
+.vline.beat { background: #ffffff12; } .vline.bar { background: #ffffff30; }
+.nt { position: absolute; height: 13px; margin-top: 1px; border-radius: 4px; background: linear-gradient(#5cb6ff, #2b8ae6); border: 1px solid #9fd2ff;
+  box-shadow: 0 0 0 1px #00000060; font-size: 9px; color: #04121f; font-weight: 800; padding-left: 4px; line-height: 11px; overflow: hidden; pointer-events: none; white-space: nowrap; }
+.nt.playing { background: linear-gradient(#ffe066, #f1c40f); border-color: #fff1a8; box-shadow: 0 0 12px #f1c40f99; }
+.nt.split { box-shadow: -3px 0 0 #f1c40f; }
+.ghost { position: absolute; height: 13px; margin-top: 1px; border-radius: 4px; border: 1px dashed #9fd2ff88; pointer-events: none; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--warn); box-shadow: 0 0 8px var(--warn); pointer-events: none; z-index: 2; }
+.below { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 14px; margin-top: 14px; }
+.box { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-width: 0; }
+.box h4 { margin: 0 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; display: flex; justify-content: space-between; gap: 8px; }
+.mml { font-size: 12px; word-break: break-all; color: #cfe7ff; background: #0b1118; border-radius: 8px; padding: 8px 10px; border: 1px solid var(--line); margin-bottom: 6px; }
+.mml small { display: block; color: var(--muted); font-family: system-ui, sans-serif; margin-bottom: 2px; }
+.meter { height: 8px; border-radius: 999px; background: #2a3542; overflow: hidden; margin: 10px 0 6px; }
+.meter i { display: block; height: 100%; background: var(--ok); border-radius: 999px; transition: width .2s; }
+.meter.tight i { background: var(--warn); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; margin: 0; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; }
+.savebar { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+.savebar .help { margin-right: auto; }
+#msg { font-size: 13px; } #msg.ok { color: var(--ok); } #msg.bad { color: #ff8a80; }
+
+/* events */
+.narrow { max-width: 880px; margin: 0 auto; display: grid; gap: 14px; }
+.evrow { display: grid; grid-template-columns: 34px minmax(0,1fr) 220px auto; gap: 8px 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.card h2 + .evrow, .card h2 + .note + .evrow { border-top: 0; }
+.evic { width: 34px; height: 34px; border-radius: 8px; background: var(--panel2); border: 1px solid var(--line); display: grid; place-items: center; font-size: 16px; }
+.evrow select { width: 100%; }
+.evrow.off { opacity: .55; }
+.evrow .lockv { color: var(--muted); font-size: 12px; text-align: right; }
+.pv { display: flex; gap: 4px; }
+.modes { grid-column: 2 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; padding: 8px 0 2px; }
+.modes label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.hist { font-size: 12px; color: var(--muted); display: grid; gap: 4px; padding: 0 0 12px; }
+.hist b { color: var(--text); font-weight: 600; }
+.toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: #12241a; border: 1px solid #2c5a3a; color: #b7e6c8; padding: 8px 14px; border-radius: 10px; font-size: 13px; z-index: 30; }
+.toast.bad { background: #2a1212; border-color: #6b1f1f; color: #ffb3ab; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; width: min(360px, calc(100% - 32px)); }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h3 { margin: 0 0 10px; font-size: 16px; }
+dialog input { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; margin: 6px 0 10px; }
+dialog .rowb { display: flex; gap: 8px; justify-content: flex-end; }
+#loginerr { color: #ff8a80; font-size: 13px; min-height: 1.2em; }
+
+@media (max-width: 760px) {
+  .ed { grid-template-columns: 1fr; }
+  .side { order: 2; }
+  .below { grid-template-columns: 1fr; }
+  .evrow { grid-template-columns: 34px minmax(0,1fr); }
+  .evrow select, .evrow .pv, .evrow .lockv { grid-column: 2; }
+  .evrow .lockv { text-align: left; }
+  .modes { grid-column: 1 / -1; }
+  .hide-sm { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./">drone01</a></h1>
+  <span class="pill" id="linkpill">LINK ?</span>
+  <span class="pill tool">BUZZER</span>
+  <nav class="tabs"><a href="#editor" id="tab-editor">Tunes</a><a href="#events" id="tab-events">Events</a></nav>
+  <span class="spacer"></span>
+  <span class="num hide-sm" style="color:var(--muted);font-size:12px">PLAY_TUNE · 99 chars per message</span>
+  <a class="btn sm" href="settings">Settings</a>
+  <button class="btn sm" id="signbtn" hidden>Sign in</button>
+</header>
+
+<!-- ============ EDITOR ============ -->
+<main id="v-editor" hidden>
+  <div class="ed">
+    <aside class="side">
+      <h3>My tunes</h3>
+      <div class="tl" id="tunelist"></div>
+      <button class="btn" id="newBtn" style="width:100%;margin-top:10px;justify-content:center">+ New tune</button>
+      <div class="note" style="margin-top:14px">Tunes live on the Pi in <code id="file">config/tunes.yaml</code>. Pick which event plays which tune under <a href="#events" style="color:var(--info)">Events</a>.</div>
+    </aside>
+    <section class="mainp">
+      <div class="titlebar">
+        <input type="text" id="tname" maxlength="60" aria-label="Tune name">
+        <button class="btn primary" id="playBtn">▶ Play here</button>
+        <button class="btn" id="quadBtn" title="Sends PLAY_TUNE to the Pixhawk">🔊 Play on quad</button>
+      </div>
+      <div class="usedfor" id="usedfor"></div>
+      <div class="toolbar">
+        <div class="group"><label>Note</label>
+          <div class="seg" id="lenSeg"></div></div>
+        <div class="group"><label for="tempo">Tempo</label><input type="range" id="tempo" min="40" max="255" step="5"><span class="num" id="tempoV"></span></div>
+        <div class="group"><label>Tool</label><div class="seg" id="toolSeg"><button data-tool="note" class="on">Note</button><button data-tool="erase">Erase</button></div></div>
+        <span class="spacer"></span>
+        <div class="group"><button class="btn sm" id="undoBtn">Undo</button><button class="btn sm" id="clearBtn">Clear</button></div>
+      </div>
+      <div class="rollwrap" id="rollwrap"><div class="roll" id="roll"></div></div>
+      <div class="footnote">Click a square to add a note, click a note to remove it. Click a key on the left to hear it. The buzzer has one voice, so a new note replaces whatever it overlaps.</div>
+      <div class="below">
+        <div class="box">
+          <h4><span>What the Pixhawk receives</span><span class="num" id="chars" style="text-transform:none;letter-spacing:0"></span></h4>
+          <div id="mml"></div>
+          <div class="meter" id="meter"><i></i></div>
+          <div class="help" id="budgetText"></div>
+        </div>
+        <div class="box">
+          <h4><span>This tune</span></h4>
+          <dl class="facts">
+            <dt>Length</dt><dd class="num" id="dur"></dd>
+            <dt>Notes</dt><dd class="num" id="ncount"></dd>
+            <dt>Range</dt><dd class="num" id="range"></dd>
+            <dt>Sounds like</dt><dd>Square-wave beeps, close to the real piezo</dd>
+          </dl>
+        </div>
+      </div>
+      <div class="savebar"><span class="help" id="dirty"></span><span id="msg" role="status" aria-live="polite"></span>
+        <button class="btn danger" id="delBtn">Delete</button><button class="btn" id="dupBtn">Duplicate</button>
+        <button class="btn" id="discardBtn">Discard</button><button class="btn primary" id="saveBtn">Save tune</button></div>
+    </section>
+  </div>
+</main>
+
+<!-- ============ EVENTS ============ -->
+<main id="v-events" hidden>
+  <div class="narrow" id="events"></div>
+</main>
+
+<dialog id="login">
+  <form method="dialog" id="loginform">
+    <h3>Sign in to change tunes</h3>
+    <label for="pw" style="color:var(--muted);font-size:12px">Dashboard password</label>
+    <input type="password" id="pw" autocomplete="current-password" required>
+    <div id="loginerr"></div>
+    <div class="rowb"><button type="button" class="btn" id="logincancel">Cancel</button><button class="btn primary" id="loginok" value="ok">Sign in</button></div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const LEN_TOKEN = {1:'',2:'8',3:'8.',4:'4',6:'4.',8:'2',12:'2.',16:'1'};
+const REST_TOKEN = {1:'16',2:'8',3:'8.',4:'4',6:'4.',8:'2',12:'2.',16:'1'};
+const LEN_LABEL = {1:'1/16',2:'1/8',3:'1/8·',4:'1/4',6:'1/4·',8:'1/2',12:'1/2·',16:'1'};
+const LEN_TITLE = {1:'Sixteenth',2:'Eighth',3:'Dotted eighth',4:'Quarter',6:'Dotted quarter',8:'Half',12:'Dotted half',16:'Whole'};
+const ICONS = { pi_connected:'⏻', armed:'🔓', disarmed:'🔒', mode_changed:'🎛', gps_fix:'🛰', takeoff:'⬆', waypoint:'📍',
+  mission_complete:'🏁', reached_home:'🏠', landed:'🛬', egg_dropped:'🥚', photo_taken:'📷' };
+const CW = 26, RH = 15, VIEW_LOW = 60, VIEW_HIGH = 96;   // C4..C7 on screen
+const nm = m => NAMES[m%12] + (Math.floor(m/12)-1);
+const isBlack = m => [1,3,6,8,10].includes(m%12);
+const clone = o => JSON.parse(JSON.stringify(o));
+
+let data = null, sess = { signed_in: false }, cur = null, saved = null, work = null, undo = [];
+let len = 2, tool = 'note', playing = null, quadTimer = null, scrolled = false;
+const LIMITS = { max_chars: 99, midi_min: 36, midi_max: 119, tempo_min: 40, tempo_max: 255, max_steps: 512, lengths: [1,2,3,4,6,8,12,16] };
+
+/* ---------- server ---------- */
+async function api(body) {
+  const r = await fetch('api/buzzer', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify(body) });
+  let d = {}; try { d = await r.json(); } catch (e) { /* empty */ }
+  if (r.status === 401) { sess.signed_in = false; renderSign(); openLogin(); }
+  if (r.ok) { data = d; sess.signed_in = !!d.signed_in; renderSign(); renderLink(); }
+  return { ok: r.ok, status: r.status, doc: d };
+}
+async function load() {
+  try { sess = await (await fetch('api/session', { cache: 'no-store' })).json(); } catch (e) { /* offline */ }
+  const r = await fetch('api/buzzer', { cache: 'no-store' });
+  if (!r.ok) { $('events').innerHTML = `<div class="note bad">Could not load the buzzer settings (${r.status}).</div>`; return; }
+  data = await r.json(); Object.assign(LIMITS, data.limits || {});
+  renderSign(); renderLink();
+  const want = new URLSearchParams(location.search).get('tune');
+  if (!cur) select((data.tunes.find(t => t.id === want) || data.tunes[0] || {}).id || null);
+  route();
+}
+async function poll() {
+  try { const r = await fetch('api/buzzer', { cache: 'no-store' }); if (r.ok) { data = await r.json(); renderLink(); renderList(); renderUsed(); if (view() === 'events' && !document.activeElement.matches('select')) renderEvents(); } } catch (e) { /* later */ }
+}
+function renderLink() {
+  const p = $('linkpill'); if (!data) return;
+  p.className = 'pill ' + (data.link_up ? 'ok' : 'bad'); p.textContent = data.link_up ? (data.armed ? 'ARMED' : 'LINK UP') : 'NO LINK';
+}
+function renderSign() {
+  const b = $('signbtn'); b.hidden = sess.login_enabled === false; b.textContent = sess.signed_in ? 'Sign out' : 'Sign in';
+}
+
+/* ---------- tune list ---------- */
+function select(id) {
+  stopPreview();
+  cur = id; const t = data.tunes.find(x => x.id === id);
+  saved = t ? { id: t.id, name: t.name, tempo: t.tempo, notes: clone(t.notes) } : { id: null, name: 'New tune', tempo: 120, notes: [] };
+  work = clone(saved); undo = [];
+  $('tname').value = work.name; $('tempo').value = work.tempo;
+  renderList(); renderRoll(); scrollToNotes();
+}
+function renderList() {
+  const tl = $('tunelist'); tl.innerHTML = '';
+  const tunes = data.tunes.slice(); if (cur === null) tunes.push({ id: null, name: work ? work.name : 'New tune', notes: work ? work.notes : [], used_by: [] });
+  for (const t of tunes) {
+    const d = document.createElement('button'); d.className = 'ti' + (t.id === cur ? ' sel' : '');
+    const bars = t.notes.slice(0, 9).map(([s, m]) => `<span style="height:${Math.max(3, Math.min(18, 3 + (m - VIEW_LOW) * 0.45))}px"></span>`).join('');
+    const used = t.used_by.length ? t.used_by.map(evLabel).join(', ') : (t.id ? 'not assigned' : 'unsaved');
+    d.innerHTML = `<div class="ic"><div class="mini">${bars}</div></div><div><b>${esc(t.name)}</b><small>${esc(used)}</small></div>`;
+    d.onclick = () => { if (t.id === cur) return; if (isDirty() && !confirm('Discard your changes to this tune?')) return; select(t.id); };
+    tl.appendChild(d);
+  }
+}
+function evLabel(key) {
+  if (key.startsWith('mode:')) return key.slice(5) + ' mode';
+  const e = data.events.find(x => x.key === key); return e ? e.label : key;
+}
+function renderUsed() {
+  const t = data.tunes.find(x => x.id === cur); const u = $('usedfor');
+  if (!t) { u.innerHTML = 'Save the tune, then pick events for it under <a href="#events">Events</a>.'; return; }
+  u.innerHTML = t.used_by.length ? 'Plays when: ' + t.used_by.map(k => `<span class="chip"><i></i>${esc(evLabel(k))}</span>`).join('') + ' <a href="#events">change</a>'
+    : 'Not assigned to any event yet. <a href="#events">Assign it</a>';
+}
+
+/* ---------- piano roll ---------- */
+function viewRange() {
+  let lo = VIEW_LOW, hi = VIEW_HIGH;
+  for (const [, m] of work.notes) { lo = Math.min(lo, m); hi = Math.max(hi, m); }
+  return [Math.max(LIMITS.midi_min, lo), Math.min(LIMITS.midi_max, hi)];
+}
+function endStep() { return work.notes.reduce((a, [s,,l]) => Math.max(a, s + l), 0); }
+function viewSteps() { return Math.min(LIMITS.max_steps, Math.max(64, Math.ceil((endStep() + 12) / 16) * 16)); }
+function renderRoll() {
+  const [LOW, HIGH] = viewRange(), STEPS = viewSteps();
+  const roll = $('roll'); roll.innerHTML = '';
+  const keys = document.createElement('div'); keys.className = 'keys';
+  const used = new Set(work.notes.map(n => n[1]));
+  let kh = '<div class="ruler"></div>';
+  for (let m = HIGH; m >= LOW; m--) kh += `<div class="key ${isBlack(m)?'black':''} ${m%12===0?'c':''} ${used.has(m)?'hi':''}" data-m="${m}">${nm(m)}</div>`;
+  keys.innerHTML = kh;
+  keys.onclick = e => { const m = +e.target.dataset.m; if (m) beep(m, 0.25); };
+  const r = render(work);
+  const splitAt = new Set(r.parts.slice(1).map(p => p.start_step));
+  const grid = document.createElement('div'); grid.className = 'grid'; grid.style.width = (STEPS*CW) + 'px';
+  let ruler = '<div class="ruler">'; for (let b = 0; b < STEPS/4; b++) ruler += `<span style="left:${b*4*CW+4}px">${Math.floor(b/4)+1}.${b%4+1}</span>`; ruler += '</div>';
+  let cells = '<div class="cells" id="cells">';
+  for (let m = HIGH; m >= LOW; m--) cells += `<div class="lane ${isBlack(m)?'black':''}"></div>`;
+  for (let s = 0; s <= STEPS; s++) cells += `<div class="vline ${s%16===0?'bar':s%4===0?'beat':''}" style="left:${s*CW}px"></div>`;
+  for (const [i, [s, m, l]] of work.notes.entries()) cells += `<div class="nt ${splitAt.has(s)?'split':''}" data-i="${i}" style="left:${s*CW+1}px;top:${(HIGH-m)*RH}px;width:${l*CW-2}px" ${splitAt.has(s)?'title="A new PLAY_TUNE part starts here"':''}>${nm(m)}</div>`;
+  cells += '<div class="ghost" id="ghost" hidden></div><div class="playhead" id="ph" hidden></div></div>';
+  grid.innerHTML = ruler + cells;
+  roll.append(keys, grid);
+  const c = $('cells');
+  const pos = e => { const b = c.getBoundingClientRect(); return [Math.floor((e.clientX-b.left)/CW), HIGH - Math.floor((e.clientY-b.top)/RH)]; };
+  c.onpointermove = e => { if (e.pointerType !== 'mouse') return; const [s, m] = pos(e); const g = $('ghost');
+    if (s < 0 || s >= STEPS || m < LOW || m > HIGH) { g.hidden = true; return; }
+    g.hidden = false; g.style.left = (s*CW+1)+'px'; g.style.top = ((HIGH-m)*RH)+'px'; g.style.width = (Math.min(len, LIMITS.max_steps-s)*CW-2)+'px'; };
+  c.onpointerleave = () => { $('ghost').hidden = true; };
+  c.onclick = e => {
+    const [s, m] = pos(e); if (s < 0 || s >= STEPS || m < LOW || m > HIGH) return;
+    const hit = work.notes.findIndex(([ns, nm_, nl]) => nm_ === m && s >= ns && s < ns + nl);
+    const under = work.notes.findIndex(([ns,, nl]) => s >= ns && s < ns + nl);
+    if (hit >= 0) { push(); work.notes.splice(hit, 1); }
+    else if (tool === 'erase') { if (under < 0) return; push(); work.notes.splice(under, 1); }
+    else {
+      const l = Math.min(len, LIMITS.max_steps - s); if (!LEN_TOKEN.hasOwnProperty(l)) return;
+      push(); work.notes = work.notes.filter(([ns,, nl]) => ns + nl <= s || ns >= s + l); work.notes.push([s, m, l]);
+      work.notes.sort((a, b) => a[0] - b[0]); beep(m, Math.min(0.4, l * 15 / work.tempo));
+    }
+    renderRoll();
+  };
+  update(r);
+}
+function scrollToNotes() {
+  const [, HIGH] = viewRange(); const ms = work.notes.map(n => n[1]);
+  const top = ms.length ? (HIGH - Math.max(...ms)) * RH - 30 : (HIGH - 84) * RH;
+  $('rollwrap').scrollTop = Math.max(0, top); $('rollwrap').scrollLeft = 0;
+}
+function push() { undo.push(clone(work.notes)); if (undo.length > 100) undo.shift(); }
+
+/* ---------- MML (mirrors quad_controller/buzzer.py) ---------- */
+function restTokens(n) { const out = []; for (const l of [16,12,8,6,4,3,2,1]) while (n >= l) { out.push(['P' + REST_TOKEN[l], l]); n -= l; } return out; }
+function render(t) {
+  const notes = t.notes.slice().sort((a, b) => a[0] - b[0]); const header = `MFT${t.tempo}L16`; const ev = []; let at = 0;
+  for (const [s, m, l] of notes) {
+    if (s > at) { let p = at; for (const [tok, n] of restTokens(s - at)) { ev.push({ s: p, e: p + n, rest: tok }); p += n; } }
+    ev.push({ s, e: s + l, m, l }); at = s + l;
+  }
+  const tokOf = (x, oct) => {
+    if (x.rest) return [x.rest, oct];
+    const o = Math.floor(x.m / 12) - 3;
+    const pre = oct === null || Math.abs(o - oct) > 1 ? 'O' + o : o === oct + 1 ? '>' : o === oct - 1 ? '<' : '';
+    return [pre + NAMES[x.m % 12] + LEN_TOKEN[x.l], o];
+  };
+  let whole = header, oct = null;
+  for (const x of ev) { const [tk, o] = tokOf(x, oct); whole += tk; oct = o; }
+  const parts = []; let p = null; oct = null;
+  for (const x of ev) {
+    if (!p && x.rest) continue;
+    if (!p) { p = { mml: header, start_step: x.s }; oct = null; }
+    let [tk, o] = tokOf(x, oct);
+    if (p.mml.length + tk.length > LIMITS.max_chars) {
+      parts.push(p);
+      if (x.rest) { p = null; continue; }
+      p = { mml: header, start_step: x.s }; [tk, o] = tokOf(x, null);
+    }
+    p.mml += tk; oct = o;
+  }
+  if (p) parts.push(p);
+  for (const q of parts) q.mml = q.mml.replace(/(P\d+\.?)+$/, '');
+  return { mml: whole, parts, steps: notes.length ? notes[notes.length-1][0] + notes[notes.length-1][2] : 0 };
+}
+function update(r) {
+  r = r || render(work);
+  $('tempoV').textContent = work.tempo + ' bpm';
+  const n = r.mml.length, B = LIMITS.max_chars;
+  $('mml').innerHTML = !work.notes.length ? '<div class="mml"><small>Empty</small>Add notes to the grid.</div>'
+    : r.parts.length <= 1 ? `<div class="mml">${esc(r.mml)}</div>`
+    : r.parts.map((p, i) => `<div class="mml"><small>Part ${i+1} of ${r.parts.length} · sent at ${(p.start_step*15/work.tempo).toFixed(2)} s · ${p.mml.length} chars</small>${esc(p.mml)}</div>`).join('');
+  $('chars').textContent = n <= B ? `${n} / ${B} chars` : `${n} chars · ${r.parts.length} parts`;
+  const meter = $('meter'); meter.className = 'meter' + (n > B ? ' tight' : '');
+  meter.firstElementChild.style.width = Math.min(100, n / B * 100) + '%';
+  $('budgetText').innerHTML = n <= B
+    ? `Fits in one <code>PLAY_TUNE</code> with ${B - n} characters to spare.`
+    : `<span style="color:#ffe39a">Longer than one message.</span> The Pi sends it in ${r.parts.length} parts, each when the one before should end. Yellow edges on the grid mark where a part starts. Anything else the Pixhawk plays in between (a stock tone or alarm) cuts in.`;
+  $('dur').textContent = (r.steps * 15 / work.tempo).toFixed(1) + ' s';
+  $('ncount').textContent = work.notes.length;
+  const ms = work.notes.map(x => x[1]); $('range').textContent = ms.length ? `${nm(Math.min(...ms))} – ${nm(Math.max(...ms))}` : '–';
+  const dirty = isDirty();
+  $('dirty').textContent = dirty ? 'Unsaved changes' : (cur ? 'Saved' : '');
+  $('saveBtn').disabled = !dirty || !work.notes.length; $('discardBtn').disabled = !dirty;
+  $('delBtn').hidden = !cur; $('dupBtn').hidden = !cur; $('undoBtn').disabled = !undo.length; $('clearBtn').disabled = !work.notes.length;
+  $('quadBtn').disabled = !work.notes.length; $('playBtn').disabled = !work.notes.length && !playing;
+  renderUsed();
+}
+function isDirty() { return work && saved && JSON.stringify([work.name, work.tempo, work.notes]) !== JSON.stringify([saved.name, saved.tempo, saved.notes]); }
+
+/* ---------- audio ---------- */
+let ac; const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+function beep(m, dur, when = 0) {
+  ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = hz(m);
+  const t0 = ac.currentTime + when + 0.02; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.005);
+  g.gain.setValueAtTime(0.06, t0 + dur * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + dur + 0.02); return o;
+}
+let voices = [];
+function stopPreview() {
+  if (playing) cancelAnimationFrame(playing); playing = null;
+  voices.forEach(v => { try { v.stop(); } catch (e) { /* done */ } }); voices = [];
+  const ph = $('ph'); if (ph) ph.hidden = true; document.querySelectorAll('.nt.playing').forEach(e => e.classList.remove('playing'));
+  $('playBtn').textContent = '▶ Play here';
+}
+function playHere(t, follow = true) {
+  if (playing) { stopPreview(); return; }
+  const step = 15 / t.tempo, end = t.notes.reduce((a, [s,, l]) => Math.max(a, s + l), 0);
+  // ArduPilot's normal mode sounds each note for 7/8 of its length.
+  voices = t.notes.map(([s, m, l]) => beep(m, l * step * 7 / 8, s * step));
+  const t0 = performance.now() + 20;
+  if (follow) $('playBtn').textContent = '■ Stop';
+  const tick = () => {
+    const st = (performance.now() - t0) / 1000 / step;
+    if (follow) { const ph = $('ph'); ph.hidden = false; ph.style.left = (Math.max(0, st) * CW) + 'px';
+      document.querySelectorAll('.nt').forEach(e => { const [s,, l] = work.notes[+e.dataset.i]; e.classList.toggle('playing', st >= s && st < s + l); }); }
+    if (st < end) playing = requestAnimationFrame(tick); else stopPreview();
+  };
+  playing = requestAnimationFrame(tick);
+}
+
+/* ---------- actions ---------- */
+function say(text, ok) { const m = $('msg'); m.textContent = text || ''; m.className = ok === undefined ? '' : ok ? 'ok' : 'bad'; }
+function toast(text, bad) { const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = text; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+async function playOnQuad(body, btn) {
+  if (!sess.signed_in) { openLogin(); return; }
+  const { ok, doc } = await api({ action: 'play', ...body });
+  if (!ok) { toast(doc.error || 'Not sent', true); return; }
+  toast(`Sent to the quad · ${doc.duration_s.toFixed(1)} s${doc.parts.length > 1 ? ` in ${doc.parts.length} parts` : ''}`);
+  if (btn) { const old = btn.innerHTML; btn.innerHTML = '✓ Sent'; clearTimeout(quadTimer); quadTimer = setTimeout(() => { btn.innerHTML = old; }, Math.max(1200, doc.duration_s * 1000)); }
+}
+$('playBtn').onclick = () => playHere(work);
+$('quadBtn').onclick = e => playOnQuad({ tune: { name: work.name, tempo: work.tempo, notes: work.notes } }, e.currentTarget);
+$('tname').oninput = e => { work.name = e.target.value; update(); };
+$('tempo').oninput = e => { work.tempo = +e.target.value; update(); };
+$('undoBtn').onclick = () => { if (undo.length) { work.notes = undo.pop(); renderRoll(); } };
+$('clearBtn').onclick = () => { push(); work.notes = []; renderRoll(); };
+$('discardBtn').onclick = () => { if (cur === null && !data.tunes.length) { select(null); return; } select(cur === null ? (data.tunes[0] || {}).id ?? null : cur); };
+$('newBtn').onclick = () => { if (isDirty() && !confirm('Discard your changes to this tune?')) return; select(null); $('tname').focus(); $('tname').select(); };
+$('dupBtn').onclick = () => { const c = clone(work); cur = null; saved = { id: null, name: '', tempo: c.tempo, notes: [] }; work = { id: null, name: c.name + ' (copy)', tempo: c.tempo, notes: c.notes }; $('tname').value = work.name; renderList(); renderRoll(); };
+$('saveBtn').onclick = async () => {
+  if (!sess.signed_in) { openLogin(); return; }
+  say('Saving…');
+  const { ok, doc } = await api({ action: 'save', tune: { id: cur, name: work.name, tempo: work.tempo, notes: work.notes } });
+  if (!ok) { say(doc.error || 'Save failed', false); return; }
+  say('Saved to the Pi', true); setTimeout(() => say(''), 3000);
+  cur = doc.saved; const t = data.tunes.find(x => x.id === cur); saved = { id: t.id, name: t.name, tempo: t.tempo, notes: clone(t.notes) };
+  renderList(); update();
+};
+$('delBtn').onclick = async () => {
+  const t = data.tunes.find(x => x.id === cur); if (!t) return;
+  const used = t.used_by.length ? ` It is assigned to ${t.used_by.map(evLabel).join(', ')}; those go back to stock.` : '';
+  if (!confirm(`Delete "${t.name}"?${used}`)) return;
+  const { ok, doc } = await api({ action: 'delete', id: cur });
+  if (!ok) { toast(doc.error || 'Delete failed', true); return; }
+  cur = undefined; select((data.tunes[0] || {}).id ?? null); toast('Deleted');
+};
+function buildLenSeg() {
+  $('lenSeg').innerHTML = LIMITS.lengths.map(l => `<button data-len="${l}" title="${LEN_TITLE[l]}" class="${l === len ? 'on' : ''}">${LEN_LABEL[l]}</button>`).join('');
+  $('lenSeg').querySelectorAll('button').forEach(b => b.onclick = () => { len = +b.dataset.len; $('lenSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+}
+$('toolSeg').querySelectorAll('button').forEach(b => b.onclick = () => { tool = b.dataset.tool; $('toolSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+
+/* ---------- events ---------- */
+function tuneOptions(sel, stock, anyLabel) {
+  const first = anyLabel || (stock ? 'ArduPilot default' : 'Nothing');
+  let o = `<option value="" ${!sel ? 'selected' : ''}>${esc(first)}</option>`;
+  if (stock) o += `<option value="silent" ${sel === 'silent' ? 'selected' : ''}>Silent (cut the stock tone)</option>`;
+  for (const t of data.tunes) o += `<option value="${esc(t.id)}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>`;
+  return o;
+}
+let perMode = null;
+function renderEvents() {
+  if (!data) return;
+  if (perMode === null) perMode = data.modes.some(m => m.tune);
+  const sw = (k, v) => `<label class="switch"><input type="checkbox" data-opt="${k}" ${v ? 'checked' : ''}><span></span></label>`;
+  let h = `<div class="card"><h2>Tune events</h2><p class="help" style="margin:0 0 6px">Pick a tune for each moment. The Pi watches the Pixhawk for the event and sends the tune to the buzzer. Leave it on <i>ArduPilot default</i> to keep the stock beep. Changes save straight away.</p>
+    <div class="row"><div><b>Play my tunes on the quad</b><div class="help">Off: the quad sounds completely stock. Play buttons still work.</div></div>${sw('enabled', data.enabled)}</div>
+    <div class="row"><div><b>Quiet while armed</b><div class="help">Only play event tunes while disarmed, so in-flight warnings are easy to hear.</div></div>${sw('quiet_while_armed', data.quiet_while_armed)}</div></div>`;
+  if (!sess.signed_in) h += `<div class="note warn"><b>Sign in to change these.</b> You can look around and press ▶ to hear tunes in the browser.</div>`;
+  const groups = [['ground', 'On the ground'], ['flight', 'In flight and missions'], ['later', 'Coming with later phases']];
+  for (const [g, title] of groups) {
+    h += `<div class="card"><h2>${title}</h2>`;
+    for (const e of data.events.filter(x => x.group === g)) {
+      const tags = [];
+      tags.push(e.available ? '<span class="tag live">Pi watches</span>' : '<span class="tag later">not built yet</span>');
+      if (e.stock) tags.push('<span class="tag pending">replaces stock tone</span>');
+      const ctl = !e.available ? '<div class="lockv">Arrives with its phase</div><span></span>'
+        : `<select data-ev="${e.key}" ${sess.signed_in ? '' : 'disabled'} aria-label="${esc(e.label)}">${tuneOptions(e.tune, e.stock)}</select>
+           <div class="pv"><button class="btn sm" data-here="${esc(e.tune || '')}" title="Play here" ${e.tune && e.tune !== 'silent' ? '' : 'disabled'}>▶</button><button class="btn sm" data-quad="${esc(e.tune || '')}" title="Play on quad" ${e.tune && e.tune !== 'silent' && sess.signed_in ? '' : 'disabled'}>🔊</button></div>`;
+      let extra = '';
+      if (e.key === 'mode_changed') {
+        extra = `<div class="help" style="margin-top:4px"><a href="#events" id="permode" style="color:var(--info)">${perMode ? 'Hide per-mode tunes' : 'Set a tune per mode'}</a></div>`;
+      }
+      h += `<div class="evrow ${e.available ? '' : 'off'}"><div class="evic">${ICONS[e.key] || '♪'}</div><div><b>${esc(e.label)}</b><div class="help">${esc(e.help)}</div>${extra}<div class="tags">${tags.join('')}</div></div>${ctl}`;
+      if (e.key === 'mode_changed' && perMode) {
+        h += `<div class="modes">` + data.modes.map(m => `<label>${esc(m.mode)}<select data-mode="${m.mode}" ${sess.signed_in ? '' : 'disabled'}>${tuneOptions(m.tune, false, 'Same as any mode')}</select></label>`).join('') + `</div>`;
+      }
+      h += `</div>`;
+    }
+    h += `</div>`;
+  }
+  h += `<div class="card"><h2>Warnings (ArduPilot keeps these)</h2><div class="note warn"><b>Safety beeps stay stock.</b> The Pixhawk restarts its own alarms about 2 s after any tune, and it should: they tell you something is wrong even if the Pi has crashed.</div>` +
+    data.warnings.map(([t, why]) => `<div class="evrow"><div class="evic">⚠</div><div><b>${esc(t)}</b><div class="help">${esc(why)}</div><div class="tags"><span class="tag fc">Pixhawk alarm</span></div></div><div class="lockv">ArduPilot only</div><span></span></div>`).join('') + `</div>`;
+  if (data.history.length) {
+    h += `<div class="card"><h2>Recently heard</h2><div class="hist">` + data.history.slice().reverse().map(x => {
+      const what = x.outcome.startsWith('play ') ? 'played ' + esc(tuneName(x.outcome.slice(5))) : ({ default: 'kept ArduPilot default', silent: 'cut the stock tone', quiet: 'quiet while armed', off: 'tunes are off', cooldown: 'skipped (just played)', 'not-sent': 'link down, not sent' }[x.outcome] || esc(x.outcome));
+      return `<div><b>${esc(evLabel(x.event))}${x.mode ? ' → ' + esc(x.mode) : ''}</b> · ${what} · ${ago(x.at)}</div>`;
+    }).join('') + `</div></div>`;
+  }
+  $('events').innerHTML = h;
+  $('events').querySelectorAll('[data-opt]').forEach(el => el.onchange = async () => {
+    if (!sess.signed_in) { el.checked = !el.checked; openLogin(); return; }
+    const { ok, doc } = await api({ action: 'options', values: { [el.dataset.opt]: el.checked } });
+    toast(ok ? 'Saved' : (doc.error || 'Not saved'), !ok); renderEvents();
+  });
+  $('events').querySelectorAll('select[data-ev], select[data-mode]').forEach(el => el.onchange = async () => {
+    const body = el.dataset.ev ? { action: 'bind', event: el.dataset.ev, tune: el.value || null } : { action: 'bind', mode: el.dataset.mode, tune: el.value || null };
+    const { ok, doc } = await api(body);
+    toast(ok ? 'Saved' : (doc.error || 'Not saved'), !ok); renderEvents(); renderList();
+  });
+  $('events').querySelectorAll('[data-here]').forEach(b => b.onclick = () => { const t = data.tunes.find(x => x.id === b.dataset.here); if (t) { stopPreview(); playHere(t, false); } });
+  $('events').querySelectorAll('[data-quad]').forEach(b => b.onclick = () => playOnQuad({ id: b.dataset.quad }, null));
+  const pm = $('permode'); if (pm) pm.onclick = e => { e.preventDefault(); perMode = !perMode; renderEvents(); };
+}
+const tuneName = id => (data.tunes.find(t => t.id === id) || { name: id }).name;
+function ago(t) { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? `${Math.round(s)} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; }
+
+/* ---------- sign-in ---------- */
+function openLogin() {
+  if (sess.password_set === false) { toast('No dashboard password yet. On the Pi run: quadctl set-password', true); return; }
+  $('loginerr').textContent = ''; $('pw').value = ''; $('login').showModal(); $('pw').focus();
+}
+$('signbtn').onclick = async () => {
+  if (sess.signed_in) { await fetch('api/logout', { method: 'POST', headers: { 'X-QC-Request': '1' } }); sess.signed_in = false; renderSign(); route(); }
+  else openLogin();
+};
+$('logincancel').onclick = () => $('login').close();
+$('loginform').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const r = await fetch('api/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-QC-Request': '1' }, body: JSON.stringify({ password: $('pw').value }) });
+  let d = {}; try { d = await r.json(); } catch (e) { /* empty */ }
+  if (r.ok) { $('login').close(); sess.signed_in = true; renderSign(); route(); toast('Signed in'); }
+  else $('loginerr').textContent = d.error || ('Sign-in failed (' + r.status + ')');
+});
+
+/* ---------- routing ---------- */
+const view = () => (location.hash || '#editor').slice(1) === 'events' ? 'events' : 'editor';
+function route() {
+  const v = view();
+  $('v-editor').hidden = v !== 'editor'; $('v-events').hidden = v !== 'events';
+  $('tab-editor').classList.toggle('on', v === 'editor'); $('tab-events').classList.toggle('on', v === 'events');
+  if (v === 'events') { stopPreview(); renderEvents(); } else if (work) { renderList(); update(); if (!scrolled) { scrolled = true; scrollToNotes(); } }
+  if (data) $('file').textContent = data.file.split('/').slice(-2).join('/');
+}
+window.onhashchange = route;
+window.addEventListener('beforeunload', e => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } });
+buildLenSeg();
+load().then(() => setInterval(poll, 3000));
+</script>
+</body>
+</html>
