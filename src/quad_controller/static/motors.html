@@ -246,6 +246,7 @@ function live(m) {
   ap.textContent = armed ? 'ARMED' : testing ? 'MOTOR TEST' : 'DISARMED'; ap.className = 'pill' + (armed ? ' armed' : testing ? ' tool' : '');
   const v = volts(); $('meta').textContent = (S.info && S.info.frame ? S.info.frame + ' · ' : '') + 'Battery ' + (v ? v.toFixed(1) + ' V' : '—');
   escWatch(wasUp, linkUp());
+  escPowerCheck();
   if (!wasUp && linkUp() && (!S.info || !S.info.connected)) loadInfo();
   liveChecks();
 }
@@ -458,6 +459,7 @@ function stepEsc() {
       <div class="note warn"><b>Props off.</b> ESC calibration sends <b>full throttle</b> for 5 seconds.</div>
       <div class="row"><button class="btn primary" id="e_go">Calibrate ESCs</button><button class="btn" id="e_skip">Skip, already calibrated</button></div>`;
   } else if (e.phase === 'unplug') {
+    if (e.stayedOn) body += `<div class="note warn"><b>The Pixhawk stayed on</b> when the battery came out, so the Pi is powering it over USB and it did not reboot into calibration. Switched to the USB steps: with the battery out, press Start and the wizard reboots the Pixhawk for you.</div>`;
     body += `<div class="spin"><div><b>${e.usb ? 'Unplug the flight battery' : 'Ready to set calibration mode'}</b><div class="sub" id="e_v"></div></div></div>
       <div class="row"><button class="btn primary" id="e_start" disabled>Start calibration</button><button class="btn" id="e_cancel">Cancel</button></div>`;
   } else if (e.phase === 'reboot') {
@@ -492,13 +494,13 @@ function stepEsc() {
     if (!r.ok) return;
     say(r.message, true); S.esc.downSeen = false; S.esc.startedAt = performance.now(); setEsc('reboot');
   });
-  on('e_plugged', () => setEsc('plug'));
+  on('e_plugged', () => { if (!S.esc.downSeen && linkUp()) escStayedOn(); else setEsc('plug'); });
   on('e_plugged2', () => setEsc('safety'));
   on('e_beeped', () => setEsc('cycle'));
   on('e_nothing', () => say('Check the battery is plugged in and hold the safety button for 2 seconds. If the LEDs are not flashing, the Pixhawk is not in calibration: power cycle it and start again.', false));
   escLive();
 }
-function setEsc(p) { S.esc.phase = p; delete S.skipped[2]; render(); }
+function setEsc(p) { if (p === 'intro') S.esc.stayedOn = false; S.esc.phase = p; delete S.skipped[2]; render(); }
 function escLive() {
   if (S.esc.phase === 'unplug') {
     const ok = !battOk() && linkUp() && S.sess && S.sess.signed_in, v = volts();
@@ -506,6 +508,16 @@ function escLive() {
     const t = $('e_v'); if (t) t.textContent = !linkUp() ? 'Waiting for the Pixhawk…' : !S.esc.usb ? 'Press Start. Then the wizard asks you to unplug the battery.' : battOk() ? `Battery still reads ${v.toFixed(1)} V.` : 'Battery is out. Ready.';
     if (!S.esc.usb && b) b.disabled = !(linkUp() && S.sess && S.sess.signed_in);
   }
+}
+// Battery path, but the Pixhawk never went down: the Pi is powering it over USB,
+// so pulling the battery cannot reboot it into calibration. Switch to the USB steps.
+function escPowerCheck() {
+  const e = S.esc;
+  if (e.usb || e.phase !== 'reboot' || e.downSeen) return;
+  if (linkUp() && volts() !== null && volts() !== undefined && !battOk()) escStayedOn();
+}
+function escStayedOn() {
+  S.esc.usb = true; S.esc.stayedOn = true; setEsc('unplug');
 }
 async function escWatch(wasUp, up) {
   const e = S.esc;
