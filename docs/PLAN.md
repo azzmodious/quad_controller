@@ -175,6 +175,35 @@ You reach the Pi only through Cloudflare; the Pi commands the Pixhawk over MAVLi
 
 **Safety notes.** Fly first hovers with someone on the transmitter, away from people, within visual line of sight and local rules.
 
+## Phase 5b: Buzzer tunes (side quest)
+
+**Goal.** A small music editor in Settings where you compose tunes for the Pixhawk buzzer and pick which flight controller events play them. It can start any time after Phase 2; events from later phases (missions, egg dropper, camera) appear in the list as those phases land.
+
+**Fun demo.** Write a few bars of Ride of the Valkyries on a piano roll, press Play to hear it in the browser, press Play on quad to hear the Pixhawk buzz it, then fly a SITL mission that plays it when the last waypoint is reached.
+
+**Mock-up.** Interactive page and screenshots in the project files under `buzzer-editor/` (settings card, editor, event list, phone, a long tune sent in parts).
+
+**How it works on ArduCopter 3.6.12 (checked in the Copter-3.6 source).**
+
+- The Pi sends MAVLink `PLAY_TUNE` with a tune string in MML (the QBasic PLAY language: `MFT120L16O4F#B8>D8.`). 3.6 handles it in `AP_ToneAlarm::handle_play_tune` with its MML player: notes, sharps and flats, lengths, dots, rests, tempo, octave, and foreground or background mode.
+- **Limit: 99 characters per tune** (`AP_NOTIFY_TONEALARM_TONE_BUF_SIZE` is 100). That is roughly 30 to 40 notes. The editor shows a live character meter. Longer tunes are allowed: the Pi splits them at note boundaries into chunks that each carry the tempo and octave, and sends each chunk when the previous one should finish, timed from the tune's computed length.
+- The buzzer has one voice, so the editor allows one note at a time.
+- **Customizing stock sounds.** 3.6 has no setting to change its built-in tones, but every `PLAY_TUNE` stops whatever is playing. So when the Pi sees a stock event (armed, waypoint reached, mission finished), it sends your tune straight away and cuts the stock tone short. You hear a short blip of the stock tone first **(guess: about 0.1 to 0.3 s of link and loop latency; measure on the bench)**. The arming tone is a 3.2 s low G (`MNT75L1O2G`), so this works well for it. Continuous alarms (low battery, vehicle lost, land warning) still restart about 2 s after any tune, by design. `PLAY_TUNE_V2` and Lua-scripted tunes need newer firmware, which ties into the open firmware-upgrade decision in Phase 0; nothing here depends on it.
+
+**Tasks.**
+
+1. **Tune model and storage.** Tunes as note lists (step, pitch, length) plus tempo in `config/tunes.yaml`; convert to MML with octave shortcuts and rests; unit tests for the converter against known strings.
+2. **Tune sender.** `play_tune(mml)` in the link layer (`PLAY_TUNE`, split when over 99 characters), a dashboard API to play a tune now, and a rate limit so tunes never flood the link.
+3. **Editor page.** Piano roll (two octaves, sixteenth-note grid, note length and tempo controls), Play here with Web Audio square wave and a moving playhead, Play on quad, tune list, save and discard. Linked from a new Buzzer card on `/settings`.
+4. **Event bindings.** Event list with a tune per event: Pi connected, armed, disarmed, GPS 3D fix, flight mode changed (one tune for any mode, or a tune per mode), takeoff height reached, waypoint reached, mission complete, reached home (RTL arrives over home, or within a set distance of home), landed; plugin events (egg dropped, photo taken) once Phases 3 and 6 publish them. Warnings stay ArduPilot's.
+5. **Event player.** Backend subscribes to state and plugin events and plays the bound tune, with a "quiet while armed" option and a global on/off switch.
+
+**Test in SITL.** SITL accepts `PLAY_TUNE` (no sound); assert the message and string are sent for each event in a scripted flight. Unit-test the MML converter and the splitter.
+
+**Test on hardware.** Bench, props off: play each tune on the quad and compare with the browser preview; arm and disarm from RC and hear the bound tunes.
+
+**Safety notes.** Tunes never replace or silence ArduPilot's warning tones. The event player is read-only toward the aircraft apart from `PLAY_TUNE`.
+
 ## Phase 6: Peripherals
 
 **Goal.** A plugin system for actuators and sensors on the Pi's GPIO or USB, configured and tested from the dashboard, triggered by a button or an RC switch. The egg dropper is the first plugin.
