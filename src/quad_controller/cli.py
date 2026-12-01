@@ -222,6 +222,7 @@ def _start_web(cfg: Config, args, link, stop=None):
     from quad_controller.auth import Auth
     from quad_controller.control import Controller, command_policy
     from quad_controller.settings import SettingsManager
+    from quad_controller.wiring import WiringGuide
 
     allowed, reason = command_policy(cfg)
     link.commands.allow_flight_commands = allowed
@@ -238,6 +239,7 @@ def _start_web(cfg: Config, args, link, stop=None):
         auth=Auth(cfg.web.password_file),
         motors=motors,
         settings=settings,
+        wiring=WiringGuide(link, cfg.target.connection),
     )
     server = WebServer(app, host, port)
     server.start()

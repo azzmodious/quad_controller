@@ -134,3 +134,6 @@ dashboard shows it in the status log).
 6. Disarm (left stick down-left, 3 s), safety off, unplug battery, transmitter off last.
 
 Before our first flight the Pi moves from USB to TELEM2: see [wiring.md](wiring.md).
+
+The dashboard has a step-by-step version of this wiring, with each plug checked
+live: see [wiring guide page](../setup/wiring-guide.md).

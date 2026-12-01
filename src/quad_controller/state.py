@@ -161,6 +161,36 @@ class RcInput(Group):
     rssi: int | None = None  # 0-254, None = unknown
 
 
+# MAV_SYS_STATUS_SENSOR bits we read from SYS_STATUS.
+SENSOR_MAG = 0x04
+SENSOR_GPS = 0x20
+SENSOR_MOTOR_OUTPUTS = 0x8000
+SENSOR_RC_RECEIVER = 0x10000
+
+
+@dataclass
+class Sensors(Group):
+    """SYS_STATUS sensor bitmasks: which sensors the autopilot has, uses, and trusts.
+
+    ArduCopter (3.6 and later) sets MOTOR_OUTPUTS in ``enabled`` once the safety
+    switch has been pressed (or when there is no safety switch at all).
+    """
+
+    present: int = 0
+    enabled: int = 0
+    health: int = 0
+
+    def has(self, bit: int) -> bool:
+        return bool(self.present & bit)
+
+    def healthy(self, bit: int) -> bool:
+        return bool(self.present & bit) and bool(self.health & bit)
+
+    @property
+    def outputs_enabled(self) -> bool:
+        return bool(self.enabled & SENSOR_MOTOR_OUTPUTS)
+
+
 @dataclass
 class StatusText:
     t: float
@@ -173,7 +203,7 @@ class StatusText:
         return entry.name.removeprefix("MAV_SEVERITY_") if entry else str(self.severity)
 
 
-GROUPS = ("heartbeat", "attitude", "position", "gps", "battery", "hud", "ekf", "rc")
+GROUPS = ("heartbeat", "attitude", "position", "gps", "battery", "hud", "ekf", "rc", "sensors")
 
 
 @dataclass
@@ -186,6 +216,7 @@ class VehicleState:
     hud: Hud = field(default_factory=Hud)
     ekf: Ekf = field(default_factory=Ekf)
     rc: RcInput = field(default_factory=RcInput)
+    sensors: Sensors = field(default_factory=Sensors)
     messages: deque[StatusText] = field(default_factory=lambda: deque(maxlen=20))
 
     def apply(self, msg, now: float | None = None) -> str | None:
@@ -293,6 +324,11 @@ def _on_sys_status(s: VehicleState, msg, now: float) -> str:
     b.current_a = None if msg.current_battery < 0 else _round(msg.current_battery / 100.0)
     b.remaining_pct = None if msg.battery_remaining < 0 else int(msg.battery_remaining)
     b.t = now
+    sn = s.sensors
+    sn.present = int(msg.onboard_control_sensors_present)
+    sn.enabled = int(msg.onboard_control_sensors_enabled)
+    sn.health = int(msg.onboard_control_sensors_health)
+    sn.t = now
     return "battery"
 
 
